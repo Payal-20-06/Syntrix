@@ -1,6 +1,18 @@
 # Syntrix — AI Research Agent
 
-Syntrix is a research workspace that turns a question into a web-informed report, with source citations and support for asking questions about uploaded PDFs.
+Syntrix is a research workspace that turns a question into a web-informed report with source citations, and lets you ask questions about your own uploaded PDFs.
+
+<!-- TODO: add a screenshot or short GIF of the workspace here, e.g. ![Syntrix workspace](docs/screenshot.png) -->
+
+## Live demo
+
+| Service | Platform | URL |
+| ------- | -------- | --- |
+| Frontend (React + Vite) | Vercel | https://syntrix-smoky.vercel.app |
+| Backend API (FastAPI) | Render | https://syntrix-abdj.onrender.com |
+| API docs (Swagger) | Render | https://syntrix-abdj.onrender.com/docs |
+
+> The backend runs on Render, so the first request after a period of inactivity may take 30-60 seconds while the service wakes up.
 
 ## Features
 
@@ -12,16 +24,59 @@ Syntrix is a research workspace that turns a question into a web-informed report
 - **Account options:** Email/password authentication, password reset by email, and optional Google sign-in.
 - **Light and dark themes:** Switch between themes in the responsive workspace.
 
+## System architecture
+
+```mermaid
+flowchart LR
+    U[User browser] --> FE[React + TypeScript + Vite<br/>Vercel / Nginx]
+    FE -->|REST + streamed responses| API[FastAPI API]
+    API --> AUTH[Auth: JWT, Google OAuth,<br/>SMTP password reset]
+    API --> PG[(PostgreSQL<br/>users, conversations)]
+    API --> RD[(Redis)]
+    RD --> CW[Celery worker]
+    API --> AG[LangGraph research agent]
+    AG --> TV[Tavily web search]
+    AG --> LLM[Groq LLM]
+    API --> CH[(ChromaDB<br/>PDF embeddings)]
+    CW --> CH
+```
+
+### Research flow
+
+```mermaid
+flowchart LR
+    Q[User question] --> P[Plan search queries]
+    P --> S[Web search via Tavily]
+    S --> R[Read and filter sources]
+    R --> W[Synthesize with Groq LLM]
+    W --> C[Cited report streamed to UI]
+```
+
+### PDF question answering
+
+```mermaid
+flowchart LR
+    UP[PDF upload] --> CK[Chunk text]
+    CK --> EM[Embed chunks]
+    EM --> VS[(ChromaDB)]
+    QQ[User question] --> RT[Retrieve top matches]
+    VS --> RT
+    RT --> AN[LLM answers from retrieved context]
+```
+
+<!-- TODO: verify both flow diagrams against the actual agent graph and ingestion code, and adjust the steps and labels to match. -->
+
 ## Technology
 
-| Area | Stack |
-|---|---|
-| Frontend | React, TypeScript, Vite |
-| API | Python, FastAPI |
-| Agent and retrieval | LangChain, LangGraph, ChromaDB |
-| Search and models | Tavily Search, Groq |
-| Persistence and jobs | PostgreSQL, Redis, Celery |
-| Local deployment | Docker Compose, Nginx |
+| Area                 | Stack                          |
+| -------------------- | ------------------------------ |
+| Frontend             | React, TypeScript, Vite        |
+| API                  | Python, FastAPI                |
+| Agent and retrieval  | LangChain, LangGraph, ChromaDB |
+| Search and models    | Tavily Search, Groq            |
+| Persistence and jobs | PostgreSQL, Redis, Celery      |
+| Local deployment     | Docker Compose, Nginx          |
+| CI                   | GitHub Actions                 |
 
 ## Run locally with Docker
 
@@ -34,20 +89,22 @@ Syntrix is a research workspace that turns a question into a web-informed report
 
 1. Clone the repository and enter its root directory:
 
-   ```sh
+   ```bash
    git clone https://github.com/Payal-20-06/Syntrix.git
    cd Syntrix
    ```
 
 2. Copy `.env.docker.example` to `.env`.
+
 3. Set a unique database password in both `POSTGRES_PASSWORD` and `DATABASE_URL`, and set a strong `SECRET_KEY`. Add your `GROQ_API_KEY` and `TAVILY_API_KEY`. Configure SMTP if you want password-reset emails, and Google OAuth if you want Google sign-in.
+
 4. Build and start the services:
 
-   ```sh
+   ```bash
    docker compose up --build -d
    ```
 
-5. Open [http://localhost:5173](http://localhost:5173).
+5. Open http://localhost:5173.
 
 The Compose stack starts the frontend, API, Celery worker, PostgreSQL, and Redis. The frontend is bound to `127.0.0.1`; it is intended for local access or forwarding through a host-level HTTPS reverse proxy. PostgreSQL, Redis, and the API are not published directly to the host.
 
@@ -57,18 +114,39 @@ To stop the stack, run `docker compose down`. Named volumes retain database and 
 
 ## Deploy to Vercel and Render
 
-The frontend can be deployed from `ai-research-assistant` on Vercel, with the FastAPI backend deployed from `backend` on Render using its Dockerfile.
+The frontend is deployed from `ai-research-assistant` on Vercel, and the FastAPI backend from `backend` on Render using its Dockerfile.
 
-- Set Vercel's `VITE_API_BASE_URL` to the Render service origin (for example, `https://your-api.onrender.com`, without `/api`).
-- Configure the backend's `SECRET_KEY`, database and Redis URLs, `FRONTEND_URL`, `ALLOWED_ORIGINS`, provider credentials, and any OAuth or SMTP settings you enable.
+- Set Vercel's `VITE_API_BASE_URL` to `https://syntrix-abdj.onrender.com` (no trailing `/api`).
+- Set Render's `FRONTEND_URL` to `https://syntrix-smoky.vercel.app` and include it in `ALLOWED_ORIGINS`.
+- Configure the backend's `SECRET_KEY`, database and Redis URLs, provider credentials, and any OAuth or SMTP settings you enable.
 - For PDF RAG, attach a Render persistent disk mounted at `/app/chroma_db`.
-- The current Chroma index is filesystem-local. Render disks are service-local, so a separate worker cannot access the web service's PDF index. Do not deploy a separate Celery worker for PDF RAG until storage is shared or the API and worker are co-located.
+- **Health check:** `GET https://syntrix-abdj.onrender.com/` returns `{"status":"ok","service":"Syntrix AI Research Agent"}` when the API is up.
 
-The frontend's local development commands are documented in [`ai-research-assistant/README.md`](./ai-research-assistant/README.md). Backend production security and SMTP notes are in [`backend/README.md`](./backend/README.md).
+## Design decisions and known limitations
+
+- **Filesystem-local vector store.** The Chroma index lives on local disk. Render disks are service-local, so a separate worker cannot access the web service's PDF index. Do not deploy a separate Celery worker for PDF RAG until storage is shared or the API and worker are co-located.
+- **Planned fix:** move the vector store to a networked option (for example, a hosted Chroma server or pgvector in the existing PostgreSQL) so the API and workers can scale independently.
+
+<!-- TODO: add 2-3 more decisions you can defend in an interview, e.g. why LangGraph, why Celery for jobs, why Groq. -->
+
+## Evaluation
+
+<!-- TODO: after you build a small eval set (30-50 questions), report real numbers here, e.g. retrieval hit-rate and citation accuracy, plus what you changed to improve them. Delete this section until you have results; do not leave placeholder numbers. -->
+
+## Testing
+
+<!-- TODO: add the command to run tests (e.g. `pytest` in backend/) once tests exist, and mention that CI runs them via GitHub Actions. -->
+
+## Roadmap
+
+- [ ] Shared vector storage so workers can serve PDF RAG
+- [ ] Automated evaluation of retrieval and citation quality
+- [ ] Rate limiting and response caching
+- [ ] Automated tests for auth and research endpoints
 
 ## Repository layout
 
-```text
+```
 .
 ├── ai-research-assistant/  # React/Vite frontend
 ├── backend/                # FastAPI API and research agent
@@ -76,6 +154,9 @@ The frontend's local development commands are documented in [`ai-research-assist
 └── .env.docker.example     # Environment-variable template
 ```
 
+More details: [`ai-research-assistant/README.md`](ai-research-assistant/README.md) for frontend development, and [`backend/README.md`](backend/README.md) for production security and SMTP notes.
+
 ## License
 
-No license has been added yet. Check the repository's license before reusing or distributing this project.
+<!-- TODO: add a LICENSE file (MIT is a common choice for portfolio projects), then replace this line with: Released under the MIT License. -->
+No license has been added yet.
