@@ -1,0 +1,442 @@
+import {
+  buildResearchStreamUrl,
+  SseStreamParser,
+  type ParsedSseEvent,
+  type SSEEventType,
+} from './sse.ts';
+
+export type { SSEEventType };
+
+// API Configuration & client for FastAPI backend
+
+export const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL ?? 'http://127.0.0.1:8001';
+
+export interface UserProfile {
+  id: string | number;
+  email: string;
+  name?: string;
+  first_name?: string;
+  last_name?: string;
+  workspace_name?: string;
+  research_domain?: string;
+  avatar_url?: string | null;
+}
+
+export interface ResearchRequest {
+  query: string;
+  reasoning_mode?: 'deep_think' | 'standard';
+  session_id?: string;
+}
+
+export interface AuthProvidersStatus {
+  google_enabled: boolean;
+  password_reset_enabled: boolean;
+}
+
+export interface ResearchResponse {
+  answer: string;
+  sources?: Array<{
+    source_id: string;
+    title: string;
+    url?: string;
+    snippet?: string;
+    provider?: string;
+    doi?: string;
+    authors?: string;
+    year?: number;
+    pdf_page?: number;
+  }>;
+  key_findings?: string[];
+  session_id?: string;
+}
+
+export interface AuthRequest {
+  email: string;
+  password?: string;
+  first_name?: string;
+  last_name?: string;
+  workspace_name?: string;
+  research_domain?: string;
+}
+
+
+export interface GoogleAuthPayload {
+  credential: string;
+}
+
+export interface AuthResponse {
+  access_token: string;
+  token_type: string;
+  user: UserProfile;
+}
+
+export interface ChatSessionSummary {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  message_count: number;
+}
+
+export interface ChatSessionDetail {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  messages: Array<{
+    id?: number;
+    role: 'user' | 'assistant';
+    content: string;
+    sources?: ResearchResponse['sources'];
+    key_findings?: string[];
+    created_at?: string;
+  }>;
+}
+
+export interface StreamCallbacks {
+  onThought: (text: string) => void;
+  onSource: (source: NonNullable<ResearchResponse['sources']>[number]) => void;
+  onToken: (token: string) => void;
+  onReplace?: (answer: string) => void;
+  onDone: (payload: { session_id: string; key_findings: string[] }) => void;
+  onError: (message: string) => void;
+}
+
+async function extractErrorDetail(response: Response, fallback: string): Promise<string> {
+  const body = await response.json().catch(() => null);
+  if (body && typeof body.detail === 'string' && body.detail.trim()) {
+    return body.detail;
+  }
+  return fallback;
+}
+
+// ----------------- RESEARCH API -----------------
+
+export async function sendResearchQuery(payload: ResearchRequest): Promise<ResearchResponse> {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/research`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(await extractErrorDetail(response, `API error: ${response.status} ${response.statusText}`));
+  }
+
+  return response.json();
+}
+
+/**
+ * Stream a research query via GET /api/research/stream (SSE).
+ * Uses fetch + ReadableStream so we can attach an Authorization header
+ * (native EventSource does not support custom headers).
+ * Returns an abort function — call it to cancel mid-stream.
+ */
+export function streamResearchQuery(
+  payload: ResearchRequest,
+  callbacks: StreamCallbacks,
+): () => void {
+  const controller = new AbortController();
+  const streamUrl = buildResearchStreamUrl(API_BASE_URL, payload);
+  const token = localStorage.getItem('access_token');
+
+  let receivedTerminalEvent = false;
+
+  const dispatchEvent = (evt: ParsedSseEvent) => {
+    if (evt.event === 'thought') {
+      callbacks.onThought(evt.data);
+    } else if (evt.event === 'token') {
+      callbacks.onToken(evt.data);
+    } else if (evt.event === 'replace') {
+      callbacks.onReplace?.(evt.data);
+    } else if (evt.event === 'source') {
+      try {
+        callbacks.onSource(JSON.parse(evt.data));
+      } catch {
+        /* skip malformed */
+      }
+    } else if (evt.event === 'done') {
+      receivedTerminalEvent = true;
+      try {
+        callbacks.onDone(JSON.parse(evt.data));
+      } catch {
+        callbacks.onError('Received malformed completion payload from research stream.');
+      }
+    } else if (evt.event === 'error') {
+      receivedTerminalEvent = true;
+      callbacks.onError(evt.data || 'Research stream failed.');
+    }
+  };
+
+  fetch(streamUrl, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    signal: controller.signal,
+  })
+    .then(async (response) => {
+      if (!response.ok || !response.body) {
+        const message = await extractErrorDetail(
+          response,
+          `Stream error: ${response.status} ${response.statusText}`,
+        );
+        receivedTerminalEvent = true;
+        callbacks.onError(message);
+        return;
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      const parser = new SseStreamParser();
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const textChunk = decoder.decode(value, { stream: true });
+        for (const evt of parser.feed(textChunk)) {
+          dispatchEvent(evt);
+        }
+      }
+
+      const remaining = decoder.decode();
+      if (remaining) {
+        for (const evt of parser.feed(remaining)) {
+          dispatchEvent(evt);
+        }
+      }
+      for (const evt of parser.flush()) {
+        dispatchEvent(evt);
+      }
+
+      if (!receivedTerminalEvent && !controller.signal.aborted) {
+        callbacks.onError('Research stream closed unexpectedly before completing. Please try again.');
+      }
+    })
+    .catch((err) => {
+      if (err?.name !== 'AbortError') {
+        callbacks.onError(err?.message ?? 'Stream failed');
+      }
+    });
+
+  return () => controller.abort();
+}
+
+// ----------------- AUTH APIS -----------------
+
+export async function fetchAuthProviders(): Promise<AuthProvidersStatus> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/providers`);
+  if (!response.ok) {
+    throw new Error(`Could not load auth providers: ${response.status}`);
+  }
+  return response.json();
+}
+
+export async function loginUser(payload: AuthRequest): Promise<AuthResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(await extractErrorDetail(response, 'Invalid email or password'));
+  }
+
+  const data = await response.json();
+  if (data.access_token) {
+    localStorage.setItem('access_token', data.access_token);
+  }
+  return data;
+}
+
+export async function registerUser(payload: AuthRequest): Promise<AuthResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(await extractErrorDetail(response, 'Registration failed'));
+  }
+
+  const data = await response.json();
+  if (data.access_token) {
+    localStorage.setItem('access_token', data.access_token);
+  }
+  return data;
+}
+
+export async function requestPasswordReset(email: string): Promise<{ message: string }> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      await extractErrorDetail(response, `Could not request password reset: ${response.status}`),
+    );
+  }
+
+  return response.json();
+}
+
+export async function confirmPasswordReset(
+  token: string,
+  newPassword: string,
+): Promise<{ message: string }> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/reset-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      await extractErrorDetail(response, `Could not reset password: ${response.status}`),
+    );
+  }
+
+  return response.json();
+}
+
+export async function loginWithGoogle(
+  payload: GoogleAuthPayload
+): Promise<AuthResponse> {
+  const response = await fetch(`${API_BASE_URL}/api/auth/google`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new Error(error?.detail || "Google authentication failed");
+  }
+
+  const data: AuthResponse = await response.json();
+
+  if (data.access_token) {
+    localStorage.setItem("access_token", data.access_token);
+  }
+
+  return data;
+}
+
+export async function fetchCurrentUser(): Promise<UserProfile> {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (response.status === 401) {
+    localStorage.removeItem('access_token');
+  }
+  if (!response.ok) {
+    throw new Error(`Could not load account: ${response.status}`);
+  }
+  return response.json();
+}
+
+export async function fetchProfileAvatar(): Promise<string | null> {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/auth/me/avatar`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    cache: 'no-store',
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new Error(`Could not load profile photo: ${response.status}`);
+  }
+  return URL.createObjectURL(await response.blob());
+}
+
+export async function uploadProfileAvatar(file: File): Promise<UserProfile> {
+  const token = localStorage.getItem('access_token');
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await fetch(`${API_BASE_URL}/api/auth/me/avatar`, {
+    method: 'PUT',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.detail || `Profile photo upload failed: ${response.status}`);
+  }
+  return response.json();
+}
+
+// ----------------- CHATS API -----------------
+
+export async function fetchChatSessions(): Promise<ChatSessionSummary[]> {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/chats`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    throw new Error(`Could not load chats: ${response.status}`);
+  }
+  return response.json();
+}
+
+export async function fetchChatDetail(sessionId: string): Promise<ChatSessionDetail> {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/chats/${sessionId}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    throw new Error(await extractErrorDetail(response, `Could not load chat session (${response.status}).`));
+  }
+  return response.json();
+}
+
+export async function deleteChatSession(sessionId: string): Promise<void> {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/chats/${sessionId}`, {
+    method: 'DELETE',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    throw new Error(await extractErrorDetail(response, `Could not delete chat session (${response.status}).`));
+  }
+}
+
+// ----------------- DOCUMENT UPLOAD API -----------------
+
+export interface PdfUploadResponse {
+  session_id: string;
+  filename: string;
+  page_count: number;
+  total_chars: number;
+  preview: string;
+  message: string;
+}
+
+export async function uploadPdfDocument(
+  file: File,
+  sessionId: string,
+): Promise<PdfUploadResponse> {
+  const token = localStorage.getItem('access_token');
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('session_id', sessionId);
+
+  const response = await fetch(`${API_BASE_URL}/api/research/upload`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(await extractErrorDetail(response, `Upload failed: ${response.status}`));
+  }
+
+  return response.json();
+}
