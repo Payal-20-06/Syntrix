@@ -862,6 +862,93 @@
   transition: background-color 200ms ease, color 200ms ease;
 }
 
+@keyframes landing-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes landing-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes landing-glow-pulse {
+  0%,
+  100% {
+    opacity: 0.7;
+    transform: scale(0.96);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes landing-grid-drift {
+  to {
+    background-position: 54px 27px, 27px 54px;
+  }
+}
+
+@keyframes landing-orbit-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes landing-title-shimmer {
+  from {
+    background-position: 0% 50%;
+  }
+
+  to {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes landing-stage-in {
+  from {
+    opacity: 0;
+    transform: translateY(9px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes landing-citation-flow {
+  0% {
+    top: 0;
+    opacity: 0;
+  }
+
+  20%,
+  75% {
+    opacity: 1;
+  }
+
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+
 .landing-nav {
   position: sticky;
   z-index: 50;
@@ -1004,6 +1091,7 @@
   content: "";
   mask-image: linear-gradient(to bottom, black, transparent 78%);
   pointer-events: none;
+  animation: landing-grid-drift 36s linear infinite;
 }
 
 .landing-hero__inner {
@@ -1018,6 +1106,7 @@
 
 .landing-hero__copy {
   max-width: 580px;
+  animation: landing-rise-in 650ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 .landing-eyebrow,
@@ -1054,9 +1143,16 @@
 
 .landing-hero__title span {
   display: block;
-  background: linear-gradient(100deg, var(--brand-accent-ink), color-mix(in srgb, var(--text-primary) 55%, var(--brand-accent)));
+  background: linear-gradient(
+    100deg,
+    var(--brand-accent-ink) 20%,
+    color-mix(in srgb, var(--text-primary) 55%, var(--brand-accent)) 50%,
+    var(--brand-accent-ink) 80%
+  );
+  background-size: 220% 100%;
   background-clip: text;
   color: transparent;
+  animation: landing-title-shimmer 7s ease-in-out infinite alternate;
 }
 
 .landing-copy {
@@ -1104,6 +1200,7 @@
   min-height: 438px;
   place-items: center;
   isolation: isolate;
+  animation: landing-rise-in 800ms 120ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 .landing-visual__halo {
@@ -1114,6 +1211,7 @@
   border-radius: 50%;
   background: radial-gradient(circle, color-mix(in srgb, var(--brand-accent) 14%, transparent), transparent 68%);
   filter: blur(10px);
+  animation: landing-glow-pulse 8s ease-in-out infinite;
 }
 
 .landing-visual__orbit {
@@ -1122,6 +1220,7 @@
   border: 1px solid color-mix(in srgb, var(--brand-accent) 16%, transparent);
   border-radius: 50%;
   transform: rotate(-25deg);
+  animation: landing-orbit-spin 48s linear infinite;
 }
 
 .landing-visual__orbit--one {
@@ -1133,6 +1232,7 @@
   width: 72%;
   height: 98%;
   transform: rotate(38deg);
+  animation-direction: reverse;
 }
 
 .landing-visual__card {
@@ -1228,9 +1328,46 @@
 }
 
 .landing-visual__connector i {
+  position: relative;
   width: 1px;
   height: 100%;
+  overflow: hidden;
   background: linear-gradient(var(--brand-accent), color-mix(in srgb, var(--brand-accent) 10%, transparent));
+}
+
+.landing-visual__connector i::after {
+  position: absolute;
+  top: 0;
+  left: -1px;
+  width: 3px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--brand-accent-ink);
+  box-shadow: 0 0 8px var(--brand-accent);
+  content: "";
+  animation: landing-citation-flow 2.4s ease-in-out infinite;
+}
+
+.landing-visual__question,
+.landing-visual__sources > div,
+.landing-visual__answer {
+  animation: landing-stage-in 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.landing-visual__question {
+  animation-delay: 400ms;
+}
+
+.landing-visual__sources > div:first-child {
+  animation-delay: 700ms;
+}
+
+.landing-visual__sources > div:last-child {
+  animation-delay: 850ms;
+}
+
+.landing-visual__answer {
+  animation-delay: 1s;
 }
 
 .landing-visual__sources {
@@ -1278,11 +1415,13 @@
 .landing-visual__float--top {
   top: 8%;
   right: -2%;
+  animation: landing-float 6s ease-in-out infinite;
 }
 
 .landing-visual__float--bottom {
   bottom: 8%;
   left: -3%;
+  animation: landing-float 7s 700ms ease-in-out infinite;
 }
 
 .landing-visual__float-icon {
@@ -1377,10 +1516,51 @@
   transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
 }
 
+.landing-page.has-reveal [data-reveal] {
+  opacity: 0;
+  transform: translateY(20px);
+  transition:
+    opacity 560ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 560ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.landing-page.has-reveal [data-reveal].is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.landing-page.has-reveal .landing-feature-card:nth-child(2),
+.landing-page.has-reveal .landing-step-card:nth-child(2),
+.landing-page.has-reveal .landing-faq__item:nth-child(even) {
+  transition-delay: 90ms;
+}
+
+.landing-page.has-reveal .landing-feature-card:nth-child(3),
+.landing-page.has-reveal .landing-step-card:nth-child(3),
+.landing-page.has-reveal .landing-faq__item:nth-child(3n) {
+  transition-delay: 180ms;
+}
+
+.landing-page.has-reveal .landing-usecase-card:nth-child(2) {
+  transition-delay: 70ms;
+}
+
+.landing-page.has-reveal .landing-usecase-card:nth-child(3) {
+  transition-delay: 140ms;
+}
+
+.landing-page.has-reveal .landing-usecase-card:nth-child(4) {
+  transition-delay: 210ms;
+}
+
 .landing-feature-card:hover {
   transform: translateY(-4px);
   border-color: color-mix(in srgb, var(--brand-accent) 38%, var(--theme-border));
   box-shadow: var(--theme-shadow);
+}
+
+.landing-page.has-reveal .landing-feature-card.is-visible:hover {
+  transform: translateY(-4px);
 }
 
 .landing-feature-card__icon {

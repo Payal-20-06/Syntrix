@@ -1429,6 +1429,19 @@ def test_production_startup_security_rejects_weak_and_default_keys() -> None:
     validate_startup_security(valid_cfg)
 
 
+def test_postgres_urls_use_asyncpg_driver() -> None:
+    from app.core.config import Settings
+
+    assert Settings(DATABASE_URL="postgres://user:pass@host/db").DATABASE_URL == (
+        "postgresql+asyncpg://user:pass@host/db"
+    )
+    assert Settings(DATABASE_URL="postgresql://user:pass@host/db").DATABASE_URL == (
+        "postgresql+asyncpg://user:pass@host/db"
+    )
+    explicit_driver_url = "postgresql+asyncpg://user:pass@host/db"
+    assert Settings(DATABASE_URL=explicit_driver_url).DATABASE_URL == explicit_driver_url
+
+
 @pytest.mark.asyncio
 async def test_inactive_user_rejected_at_login_and_auth_providers_endpoint(
     client: AsyncClient,

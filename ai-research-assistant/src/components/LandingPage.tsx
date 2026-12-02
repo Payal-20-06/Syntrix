@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -30,6 +30,40 @@ export function LandingPage({
   onOpenAuth,
 }: LandingPageProps) {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!page) return;
+
+    const targets = page.querySelectorAll<HTMLElement>("[data-reveal]");
+    if (
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      !("IntersectionObserver" in window)
+    ) {
+      targets.forEach((target) => target.classList.add("is-visible"));
+      return;
+    }
+
+    page.classList.add("has-reveal");
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -32px 0px" },
+    );
+
+    targets.forEach((target) => observer.observe(target));
+    return () => {
+      observer.disconnect();
+      page.classList.remove("has-reveal");
+    };
+  }, []);
 
   const features = [
     {
@@ -117,7 +151,7 @@ export function LandingPage({
   };
 
   return (
-    <div className="landing-page" data-theme={theme}>
+    <div className="landing-page" data-theme={theme} ref={pageRef}>
       <header className="landing-nav">
         <button
           type="button"
@@ -242,7 +276,7 @@ export function LandingPage({
         </div>
 
         <section id="features" className="landing-section">
-          <div className="landing-section__heading">
+          <div className="landing-section__heading" data-reveal>
             <span className="landing-kicker">Built for real research workflows</span>
             <h2>Less tab switching. More time with the evidence.</h2>
             <p className="landing-copy">
@@ -253,7 +287,7 @@ export function LandingPage({
             {features.map((feature) => {
               const Icon = feature.icon;
               return (
-                <article className="landing-feature-card" key={feature.title}>
+                <article className="landing-feature-card" data-reveal key={feature.title}>
                   <div className="landing-feature-card__icon"><Icon size={20} /></div>
                   <span className="landing-feature-card__badge">{feature.badge}</span>
                   <h3>{feature.title}</h3>
@@ -266,13 +300,13 @@ export function LandingPage({
         </section>
 
         <section id="workflow" className="landing-section landing-workflow">
-          <div className="landing-section__heading">
+          <div className="landing-section__heading" data-reveal>
             <span className="landing-kicker">A simple, connected workflow</span>
             <h2>From a question to a source-backed answer.</h2>
           </div>
           <div className="landing-step-grid">
             {steps.map((step) => (
-              <article className="landing-step-card" key={step.number}>
+              <article className="landing-step-card" data-reveal key={step.number}>
                 <span className="landing-step-card__number">{step.number}</span>
                 <div>
                   <h3>{step.title}</h3>
@@ -282,7 +316,7 @@ export function LandingPage({
               </article>
             ))}
           </div>
-          <div className="landing-workflow-note">
+          <div className="landing-workflow-note" data-reveal>
             <span className="landing-workflow-note__mark"><Sparkles size={19} /></span>
             <div>
               <strong>Stay close to the source material.</strong>
@@ -295,7 +329,7 @@ export function LandingPage({
         </section>
 
         <section id="use-cases" className="landing-section">
-          <div className="landing-section__heading landing-section__heading--row">
+          <div className="landing-section__heading landing-section__heading--row" data-reveal>
             <div>
               <span className="landing-kicker">Use Syntrix your way</span>
               <h2>One workspace for the questions that move research forward.</h2>
@@ -308,7 +342,7 @@ export function LandingPage({
             {useCases.map((useCase, index) => {
               const Icon = useCase.icon;
               return (
-                <article className="landing-usecase-card" key={useCase.title}>
+                <article className="landing-usecase-card" data-reveal key={useCase.title}>
                   <span className="landing-usecase-card__index">0{index + 1}</span>
                   <span className="landing-usecase-card__icon"><Icon size={19} /></span>
                   <h3>{useCase.title}</h3>
@@ -320,7 +354,7 @@ export function LandingPage({
         </section>
 
         <section id="faq" className="landing-section landing-faq">
-          <div className="landing-section__heading">
+          <div className="landing-section__heading" data-reveal>
             <span className="landing-kicker">Frequently asked questions</span>
             <h2>Good questions deserve clear answers.</h2>
           </div>
@@ -328,7 +362,7 @@ export function LandingPage({
             {faqs.map((faq, index) => {
               const isOpen = openFaq === index;
               return (
-                <article className="landing-faq__item" key={faq.q}>
+                <article className="landing-faq__item" data-reveal key={faq.q}>
                   <button
                     type="button"
                     aria-expanded={isOpen}
@@ -349,7 +383,7 @@ export function LandingPage({
           </div>
         </section>
 
-        <section className="landing-final-cta">
+        <section className="landing-final-cta" data-reveal>
           <div className="landing-final-cta__glow" />
           <span className="landing-kicker">Make your next question count</span>
           <h2>Research with clarity, not more tabs.</h2>

@@ -119,6 +119,7 @@ The frontend is deployed from `ai-research-assistant` on Vercel, and the FastAPI
 - Set Vercel's `VITE_API_BASE_URL` to `https://syntrix-abdj.onrender.com` (no trailing `/api`).
 - Set Render's `FRONTEND_URL` to `https://syntrix-smoky.vercel.app` and include it in `ALLOWED_ORIGINS`.
 - Configure the backend's `SECRET_KEY`, database and Redis URLs, provider credentials, and any OAuth or SMTP settings you enable.
+- Set Render's PostgreSQL connection string as `DATABASE_URL`; standard `postgres://` and `postgresql://` URLs are normalized to the backend's `asyncpg` driver at startup.
 - For PDF RAG, attach a Render persistent disk mounted at `/app/chroma_db`.
 - **Health check:** `GET https://syntrix-abdj.onrender.com/` returns `{"status":"ok","service":"Syntrix AI Research Agent"}` when the API is up.
 
