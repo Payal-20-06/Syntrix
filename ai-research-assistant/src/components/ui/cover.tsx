@@ -1,16 +1,23 @@
 "use client";
-import React, { useEffect, useId, useState } from "react";
+import React, { Suspense, lazy, useEffect, useId, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRef } from "react";
-import { cn } from "@/lib/utils";
-import { SparklesCore } from "@/components/ui/sparkles";
+import { cn } from "cn";
+
+const SparklesCore = lazy(() =>
+  import("@/components/ui/sparkles").then(({ SparklesCore: Component }) => ({
+    default: Component,
+  })),
+);
 
 export const Cover = ({
   children,
   className,
+  containerClassName,
 }: {
   children?: React.ReactNode;
   className?: string;
+  containerClassName?: string;
 }) => {
   const [hovered, setHovered] = useState(false);
 
@@ -20,25 +27,35 @@ export const Cover = ({
   const [beamPositions, setBeamPositions] = useState<number[]>([]);
 
   useEffect(() => {
-    if (ref.current) {
-      setContainerWidth(ref.current?.clientWidth ?? 0);
+    const element = ref.current;
+    if (!element) return;
 
-      const height = ref.current?.clientHeight ?? 0;
+    const updateSize = () => {
+      setContainerWidth(element.clientWidth);
+      const height = element.clientHeight;
       const numberOfBeams = Math.floor(height / 10); // Adjust the divisor to control the spacing
       const positions = Array.from(
         { length: numberOfBeams },
         (_, i) => (i + 1) * (height / (numberOfBeams + 1))
       );
       setBeamPositions(positions);
-    }
-  }, [ref.current]);
+    };
+
+    updateSize();
+    const resizeObserver = new ResizeObserver(updateSize);
+    resizeObserver.observe(element);
+    return () => resizeObserver.disconnect();
+  }, []);
 
   return (
     <div
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       ref={ref}
-      className="relative hover:bg-neutral-900  group/cover inline-block dark:bg-neutral-900 bg-neutral-100 px-2 py-2  transition duration-200 rounded-sm"
+      className={cn(
+        "relative hover:bg-neutral-900 group/cover inline-block rounded-sm bg-neutral-100 px-2 py-2 transition duration-200 dark:bg-neutral-900",
+        containerClassName,
+      )}
     >
       <AnimatePresence>
         {hovered && (
@@ -53,36 +70,38 @@ export const Cover = ({
             }}
             className="h-full w-full overflow-hidden absolute inset-0"
           >
-            <motion.div
-              animate={{
-                translateX: ["-50%", "0%"],
-              }}
-              transition={{
-                translateX: {
-                  duration: 10,
-                  ease: "linear",
-                  repeat: Infinity,
-                },
-              }}
-              className="w-[200%] h-full flex"
-            >
-              <SparklesCore
-                background="transparent"
-                minSize={0.4}
-                maxSize={1}
-                particleDensity={500}
-                className="w-full h-full"
-                particleColor="#FFFFFF"
-              />
-              <SparklesCore
-                background="transparent"
-                minSize={0.4}
-                maxSize={1}
-                particleDensity={500}
-                className="w-full h-full"
-                particleColor="#FFFFFF"
-              />
-            </motion.div>
+            <Suspense fallback={null}>
+              <motion.div
+                animate={{
+                  translateX: ["-50%", "0%"],
+                }}
+                transition={{
+                  translateX: {
+                    duration: 10,
+                    ease: "linear",
+                    repeat: Infinity,
+                  },
+                }}
+                className="w-[200%] h-full flex"
+              >
+                <SparklesCore
+                  background="transparent"
+                  minSize={0.4}
+                  maxSize={1}
+                  particleDensity={55}
+                  className="w-full h-full"
+                  particleColor="#FFFFFF"
+                />
+                <SparklesCore
+                  background="transparent"
+                  minSize={0.4}
+                  maxSize={1}
+                  particleDensity={55}
+                  className="w-full h-full"
+                  particleColor="#FFFFFF"
+                />
+              </motion.div>
+            </Suspense>
           </motion.div>
         )}
       </AnimatePresence>
@@ -90,8 +109,8 @@ export const Cover = ({
         <Beam
           key={index}
           hovered={hovered}
-          duration={Math.random() * 2 + 1}
-          delay={Math.random() * 2 + 1}
+          duration={1 + (index % 4) * 0.25}
+          delay={(index % 5) * 0.2}
           width={containerWidth}
           style={{
             top: `${position}px`,
@@ -197,8 +216,8 @@ export const Beam = ({
             duration: hovered ? 0.5 : duration ?? 2,
             ease: "linear",
             repeat: Infinity,
-            delay: hovered ? Math.random() * (1 - 0.2) + 0.2 : 0,
-            repeatDelay: hovered ? Math.random() * (2 - 1) + 1 : delay ?? 1,
+            delay: hovered ? 0.2 : 0,
+            repeatDelay: hovered ? 1 : delay ?? 1,
           }}
         >
           <stop stopColor="#2EB9DF" stopOpacity="0" />
@@ -223,6 +242,7 @@ export const CircleIcon = ({
         `pointer-events-none animate-pulse group-hover/cover:hidden group-hover/cover:opacity-100 group h-2 w-2 rounded-full bg-neutral-600 dark:bg-white opacity-20 group-hover/cover:bg-white`,
         className
       )}
+      style={delay === undefined ? undefined : { animationDelay: `${delay}s` }}
     ></div>
   );
 };

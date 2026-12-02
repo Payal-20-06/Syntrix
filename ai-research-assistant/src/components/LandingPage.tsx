@@ -15,6 +15,9 @@ import {
   Upload,
 } from "lucide-react";
 import { ThemeToggle, type ThemeMode } from "./ThemeToggle";
+import { Cover } from "./ui/cover";
+import { EncryptedText } from "./ui/encrypted-text";
+import { InfiniteMovingCards } from "./ui/infinite-moving-cards";
 import { NavbarMenu } from "./ui/navbar-menu";
 
 interface LandingPageProps {
@@ -128,6 +131,24 @@ export function LandingPage({
     },
   ];
 
+  const workflowHighlights = [
+    {
+      quote: "Bring academic and web research together around your question.",
+      name: "Search across sources",
+      title: "Academic + web",
+    },
+    {
+      quote: "Ask follow-up questions while keeping each paper with its session.",
+      name: "Work with your papers",
+      title: "Session-scoped PDFs",
+    },
+    {
+      quote: "Review source-linked findings, then export the conversation.",
+      name: "Keep evidence in view",
+      title: "Citations + exports",
+    },
+  ];
+
   const faqs = [
     {
       q: "How is Syntrix different from a general chat assistant?",
@@ -229,7 +250,15 @@ export function LandingPage({
                 </div>
                 <div className="landing-visual__question">
                   <span className="landing-visual__icon"><Search size={16} /></span>
-                  <span><small>START WITH A QUESTION</small><strong>What do you want to understand?</strong></span>
+                  <span>
+                    <small>START WITH A QUESTION</small>
+                    <strong>
+                      <EncryptedText
+                        text="What do you want to understand?"
+                        revealDelayMs={28}
+                      />
+                    </strong>
+                  </span>
                 </div>
                 <div className="landing-visual__connector"><i /></div>
                 <div className="landing-visual__sources">
@@ -261,15 +290,13 @@ export function LandingPage({
           </div>
         </section>
 
-        <div className="landing-proofline">
-          <span>One focused flow</span>
-          <i />
-          <span>Research questions</span>
-          <i />
-          <span>Uploaded papers</span>
-          <i />
-          <span>Retrieved evidence</span>
-        </div>
+        <section className="landing-proofline" aria-label="Research workflow highlights">
+          <InfiniteMovingCards
+            items={workflowHighlights}
+            className="landing-proofline__scroller"
+            speed="slow"
+          />
+        </section>
 
         <section id="features" className="landing-section">
           <div className="landing-section__heading" data-reveal>
@@ -315,7 +342,15 @@ export function LandingPage({
           <div className="landing-workflow-note" data-reveal>
             <span className="landing-workflow-note__mark"><Sparkles size={19} /></span>
             <div>
-              <strong>Stay close to the source material.</strong>
+              <strong>
+                Stay{" "}
+                <Cover
+                  containerClassName="landing-workflow-cover"
+                  className="landing-workflow-cover__text"
+                >
+                  close to the source material.
+                </Cover>
+              </strong>
               <p>Inspect retrieved references and uploaded-paper passages alongside your synthesis.</p>
             </div>
             <button type="button" className="landing-button landing-button--secondary" onClick={onOpenApp}>

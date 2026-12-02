@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useRef, useState } from "react";
-import { motion, useInView } from "motion/react";
-import { cn } from "@/lib/utils";
+import { motion, useReducedMotion } from "motion/react";
+import { cn } from "cn";
 
 type EncryptedTextProps = {
   text: string;
@@ -54,28 +54,39 @@ export const EncryptedText: React.FC<EncryptedTextProps> = ({
   encryptedClassName,
   revealedClassName,
 }) => {
-  const ref = useRef<HTMLSpanElement>(null);
-  const isInView = useInView(ref, { once: true });
+  const prefersReducedMotion = useReducedMotion();
 
-  const [revealCount, setRevealCount] = useState<number>(0);
+  const [revealCount, setRevealCount] = useState<number>(() =>
+    prefersReducedMotion ? text.length : 0,
+  );
+  const [scrambledChars, setScrambledChars] = useState<string[]>(() =>
+    text ? generateGibberishPreservingSpaces(text, charset).split("") : [],
+  );
   const animationFrameRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
   const lastFlipTimeRef = useRef<number>(0);
-  const scrambleCharsRef = useRef<string[]>(
-    text ? generateGibberishPreservingSpaces(text, charset).split("") : [],
-  );
+  const scrambleCharsRef = useRef<string[]>([]);
 
   useEffect(() => {
-    if (!isInView) return;
-
-    // Reset state for a fresh animation whenever dependencies change
     const initial = text
       ? generateGibberishPreservingSpaces(text, charset)
       : "";
     scrambleCharsRef.current = initial.split("");
+
+    if (prefersReducedMotion) {
+      animationFrameRef.current = requestAnimationFrame(() => {
+        setScrambledChars([...scrambleCharsRef.current]);
+        setRevealCount(text.length);
+      });
+      return () => {
+        if (animationFrameRef.current !== null) {
+          cancelAnimationFrame(animationFrameRef.current);
+        }
+      };
+    }
+
     startTimeRef.current = performance.now();
     lastFlipTimeRef.current = startTimeRef.current;
-    setRevealCount(0);
 
     let isCancelled = false;
 
@@ -100,18 +111,18 @@ export const EncryptedText: React.FC<EncryptedTextProps> = ({
       if (timeSinceLastFlip >= Math.max(0, flipDelayMs)) {
         for (let index = 0; index < totalLength; index += 1) {
           if (index >= currentRevealCount) {
-            if (text[index] !== " ") {
-              scrambleCharsRef.current[index] =
-                generateRandomCharacter(charset);
-            } else {
-              scrambleCharsRef.current[index] = " ";
-            }
+            scrambleCharsRef.current[index] =
+              text[index] === " " ? " " : generateRandomCharacter(charset);
           }
         }
+        setScrambledChars([...scrambleCharsRef.current]);
         lastFlipTimeRef.current = now;
       }
 
-      animationFrameRef.current = requestAnimationFrame(update);
+      animationFrameRef.current = requestAnimationFrame((now) => {
+        setScrambledChars([...scrambleCharsRef.current]);
+        update(now);
+      });
     };
 
     animationFrameRef.current = requestAnimationFrame(update);
@@ -122,13 +133,12 @@ export const EncryptedText: React.FC<EncryptedTextProps> = ({
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
-  }, [isInView, text, revealDelayMs, charset, flipDelayMs]);
+  }, [prefersReducedMotion, text, revealDelayMs, charset, flipDelayMs]);
 
   if (!text) return null;
 
   return (
     <motion.span
-      ref={ref}
       className={cn(className)}
       aria-label={text}
       role="text"
@@ -139,8 +149,7 @@ export const EncryptedText: React.FC<EncryptedTextProps> = ({
           ? char
           : char === " "
             ? " "
-            : (scrambleCharsRef.current[index] ??
-              generateRandomCharacter(charset));
+            : (scrambledChars[index] ?? "•");
 
         return (
           <span
