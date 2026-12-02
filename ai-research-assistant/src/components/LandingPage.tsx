@@ -15,6 +15,7 @@ import {
   Upload,
 } from "lucide-react";
 import { ThemeToggle, type ThemeMode } from "./ThemeToggle";
+import { NavbarMenu } from "./ui/navbar-menu";
 
 interface LandingPageProps {
   theme: ThemeMode;
@@ -163,12 +164,7 @@ export function LandingPage({
           <span>Syntrix</span>
         </button>
 
-        <nav className="landing-nav__links" aria-label="Main navigation">
-          <a href="#features">Features</a>
-          <a href="#workflow">How it works</a>
-          <a href="#use-cases">Use cases</a>
-          <a href="#faq">FAQ</a>
-        </nav>
+        <NavbarMenu />
 
         <div className="landing-nav__actions">
           <ThemeToggle theme={theme} onToggle={onThemeToggle} />
