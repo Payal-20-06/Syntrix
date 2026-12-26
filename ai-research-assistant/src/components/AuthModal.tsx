@@ -1,3 +1,5 @@
+"use client";
+
 import React, { useEffect, useState } from "react";
 import {
   Eye,
@@ -179,22 +181,22 @@ export function AuthModal({
           <X size={20} />
         </button>
 
-        {/* LEFT PANEL: Deep Emerald Gradient Showcase */}
-        <div className="w-full md:w-[48%] h-full bg-gradient-to-br from-[#0c2a26] via-[#091b19] to-[#071314] p-8 md:p-10 flex flex-col justify-between border-r border-white/5 relative overflow-hidden">
-          {/* Subtle glow orb behind */}
-          <div className="absolute top-10 right-0 w-72 h-72 bg-[#136152]/30 rounded-full blur-3xl pointer-events-none" />
+        {/* LEFT PANEL: Obsidian & Molten Amber Gradient Showcase */}
+        <div className="w-full md:w-[48%] h-full bg-gradient-to-br from-[#2b140b] via-[#120b09] to-[#080709] p-8 md:p-10 flex flex-col justify-between border-r border-white/10 relative overflow-hidden">
+          {/* Subtle molten amber glow orb behind */}
+          <div className="absolute top-10 right-0 w-72 h-72 bg-[#f26b32]/25 rounded-full blur-3xl pointer-events-none" />
 
           <div>
             <div className="flex items-center gap-2 mb-8">
-              <div className="w-7 h-7 rounded-full bg-emerald-400/20 border border-emerald-400/30 flex items-center justify-center">
-                <Sparkles size={14} className="text-emerald-300" />
+              <div className="w-7 h-7 rounded-full bg-[#f26b32]/20 border border-[#f26b32]/40 flex items-center justify-center">
+                <Sparkles size={14} className="text-[#ff9c66]" />
               </div>
-              <span className="font-semibold text-white tracking-wide text-sm">Syntrix Studio</span>
+              <span className="font-semibold text-white tracking-wider uppercase text-xs">Syntrix Studio</span>
             </div>
 
             <h2 className="text-3xl md:text-4xl font-semibold text-white leading-tight mb-3">
               Get Started <br />
-              <span className="text-emerald-300">with Us</span>
+              <span className="text-[#ff9c66]">with Syntrix</span>
             </h2>
             <p className="text-xs text-gray-300/80 leading-relaxed max-w-xs">
             Create a workspace for your research questions, papers, and source notes.
@@ -264,7 +266,7 @@ export function AuthModal({
             </div>
           </div>
 
-          <div className="text-[11px] text-emerald-300/80 flex items-center gap-2">
+          <div className="text-[11px] text-[#ff9c66]/85 flex items-center gap-2">
             <CheckCircle size={14} />
             <span>Your research workspace, in one place</span>
           </div>

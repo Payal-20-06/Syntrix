@@ -7,8 +7,7 @@ from typing import AsyncGenerator, Literal
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, File, Form, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
-from langchain_core.messages import HumanMessage
-from langchain_openai import ChatOpenAI
+from langchain_core.messages import HumanMessage, SystemMessage
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -19,12 +18,14 @@ from app.agent.nodes import (
     build_evidence_fallback,
     build_synthesis_prompt,
     deep_think_synthesize_node,
+    get_cached_llm,
     planner_node,
     reflect_node,
     research_node,
     synthesize_node,
     validate_citations,
 )
+from app.agent.prompts import get_system_prompt
 from app.agent.graph import run_research
 from app.agent.tools import (
     delete_pdf_document,
@@ -33,15 +34,20 @@ from app.agent.tools import (
 )
 from app.schemas.research import PdfUploadResponse, ResearchRequest, ResearchResponse
 from app.core.config import settings
+from app.core.guardrails import (
+    check_input_rails_async,
+    check_output_rails,
+    sanitize_retrieved_sources,
+)
 from app.core.redis import get_cached_result, set_cached_result
 from app.core.preprocessing import normalize_query, get_preprocessed_cache_key
 from app.core.prefetcher import (
     background_prefetch_and_cache,
     get_fresh_prefetched_sources,
 )
-from app.core.security import get_current_user, get_optional_user
+from app.core.security import get_current_user, get_optional_user, oauth2_scheme
 from app.db.models import ChatSession, ChatMessage, ResearchTask, User
-from app.db.session import get_session
+from app.db.session import AsyncSessionLocal, get_session
 
 router = APIRouter(prefix="/research", tags=["research"])
 MAX_PDF_BYTES = 20 * 1024 * 1024
@@ -177,13 +183,20 @@ async def create_research(
     raw_query = request.query.strip()
     if not raw_query:
         raise HTTPException(status_code=422, detail="A research query is required.")
-    clean_query = normalize_query(raw_query)
+    input_guard = await check_input_rails_async(raw_query)
+    if not input_guard.allowed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=input_guard.reason or "Query blocked by security guardrails.",
+        )
+    safe_raw_query = input_guard.sanitized_text or raw_query
+    clean_query = normalize_query(safe_raw_query)
     session_id = (request.session_id or "").strip() or f"sess_{uuid4().hex[:12]}"
     reasoning_mode = request.reasoning_mode or "deep_think"
     uid = current_user.id if current_user else None
     await _check_session_access(session, session_id, uid)
     await _check_pdf_session_access(session, session_id, current_user)
-    cache_key = get_preprocessed_cache_key(raw_query, session_id, reasoning_mode)
+    cache_key = get_preprocessed_cache_key(safe_raw_query, session_id, reasoning_mode)
 
     # 1. High-Performance Redis Cache Check (<5ms)
     cached_result = get_cached_result(cache_key)
@@ -235,11 +248,15 @@ async def create_research(
     sources = assign_source_ids(result.get("sources") or [])
     key_findings = result.get("key_findings") or []
 
+    output_guard = check_output_rails(answer)
+    answer = output_guard.sanitized_text
+
     # Validate that every [Sx] citation in the answer maps to a real source
-    citation_error = validate_citations(answer, sources)
-    if citation_error:
-        logger.warning("Route-level citation validation failed: %s", citation_error)
-        answer = build_evidence_fallback(clean_query, sources)
+    if output_guard.allowed:
+        citation_error = validate_citations(answer, sources)
+        if citation_error:
+            logger.warning("Route-level citation validation failed: %s", citation_error)
+            answer = build_evidence_fallback(clean_query, sources)
 
     # 4. Store complete synthesis in Redis cache
     if answer:
@@ -304,6 +321,10 @@ async def upload_research_pdf(
     except Exception:
         logger.exception("Failed to extract text from PDF filename=%s session=%s", filename, sid)
         raise HTTPException(status_code=400, detail="Could not read the uploaded PDF.") from None
+    finally:
+        # Release up to 20 MB raw PDF buffer immediately before vector embedding & DB work
+        del content
+        await file.close()
 
     total_chars = sum(len(str(page["text"])) for page in pages)
     if not pages or not total_chars:
@@ -382,6 +403,13 @@ async def create_research_async(
     raw_query = request.query.strip()
     if not raw_query:
         raise HTTPException(status_code=422, detail="A research query is required.")
+    input_guard = await check_input_rails_async(raw_query)
+    if not input_guard.allowed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=input_guard.reason or "Query blocked by security guardrails.",
+        )
+    safe_raw_query = input_guard.sanitized_text or raw_query
 
     sid = request.session_id.strip() if request.session_id else None
     if sid:
@@ -389,7 +417,7 @@ async def create_research_async(
         await _check_pdf_session_access(session, sid, current_user)
 
     reasoning_mode = request.reasoning_mode or "deep_think"
-    clean_query = normalize_query(raw_query)
+    clean_query = normalize_query(safe_raw_query)
     cache_key = get_preprocessed_cache_key(clean_query, sid, reasoning_mode)
 
     cached = get_cached_result(cache_key)
@@ -460,8 +488,7 @@ async def stream_research(
         default="deep_think",
         description="Reasoning mode ('standard' or 'deep_think')",
     ),
-    session: AsyncSession = Depends(get_session),
-    current_user: User | None = Depends(get_optional_user),
+    token: str | None = Depends(oauth2_scheme),
 ):
     """
     Real-time SSE Token Streaming endpoint.
@@ -477,12 +504,71 @@ async def stream_research(
     raw_query = query.strip()
     if not raw_query:
         raise HTTPException(status_code=422, detail="A research query is required.")
-    clean_query = normalize_query(raw_query)
+    input_guard = await check_input_rails_async(raw_query)
+    if not input_guard.allowed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=input_guard.reason or "Query blocked by security guardrails.",
+        )
+    safe_raw_query = input_guard.sanitized_text or raw_query
+    clean_query = normalize_query(safe_raw_query)
     sid = session_id.strip() or f"sess_{uuid4().hex[:12]}"
-    uid = current_user.id if current_user else None
-    await _check_session_access(session, sid, uid)
-    await _check_pdf_session_access(session, sid, current_user)
+
+    # Use a short-lived DB session strictly for pre-stream auth/access checks
+    # so no PostgreSQL connection or ORM identity map is pinned during LLM streaming.
+    from app.main import app as fastapi_app
+
+    session_dep = fastapi_app.dependency_overrides.get(get_session, get_session)
+    pre_gen = session_dep()
+    pre_session: AsyncSession = await anext(pre_gen)
+    try:
+        current_user = await get_optional_user(token=token, session=pre_session)
+        uid = current_user.id if current_user else None
+        await _check_session_access(pre_session, sid, uid)
+        await _check_pdf_session_access(pre_session, sid, current_user)
+    finally:
+        try:
+            await anext(pre_gen)
+        except StopAsyncIteration:
+            pass
+
     cache_key = get_preprocessed_cache_key(raw_query, sid, reasoning_mode)
+
+    async def _persist_stream_exchange(
+        final_answer: str,
+        final_sources: list,
+        final_findings: list,
+    ) -> None:
+        active_dep = fastapi_app.dependency_overrides.get(get_session)
+        if active_dep is not None:
+            dep_gen = active_dep()
+            db_sess: AsyncSession = await anext(dep_gen)
+            try:
+                await persist_chat_exchange(
+                    session=db_sess,
+                    session_id=sid,
+                    query=raw_query,
+                    answer=final_answer,
+                    sources=final_sources,
+                    key_findings=final_findings,
+                    user_id=uid,
+                )
+            finally:
+                try:
+                    await anext(dep_gen)
+                except StopAsyncIteration:
+                    pass
+        else:
+            async with AsyncSessionLocal() as db_sess:
+                await persist_chat_exchange(
+                    session=db_sess,
+                    session_id=sid,
+                    query=raw_query,
+                    answer=final_answer,
+                    sources=final_sources,
+                    key_findings=final_findings,
+                    user_id=uid,
+                )
 
     async def event_generator() -> AsyncGenerator[str, None]:
         try:
@@ -509,15 +595,7 @@ async def stream_research(
                     yield _sse_event("source", json.dumps(src))
                     await asyncio.sleep(0)
 
-                await persist_chat_exchange(
-                    session=session,
-                    session_id=sid,
-                    query=raw_query,
-                    answer=answer,
-                    sources=sources,
-                    key_findings=key_findings,
-                    user_id=uid,
-                )
+                await _persist_stream_exchange(answer, sources, key_findings)
 
                 yield _sse_event("done", json.dumps({
                     "session_id": sid,
@@ -560,6 +638,7 @@ async def stream_research(
                 return
 
             sources = assign_source_ids(retrieval.get("sources") or [])
+            sources, _ = sanitize_retrieved_sources(sources)
             key_findings = retrieval.get("key_findings") or []
             for src in sources:
                 yield _sse_event("source", json.dumps(src))
@@ -577,15 +656,10 @@ async def stream_research(
                 )
                 await asyncio.sleep(0)
 
-            answer = ""
+            answer_parts: list[str] = []
             if sources and settings.GROQ_API_KEY:
-                model = ChatOpenAI(
-                    model=settings.GROQ_MODEL,
-                    api_key=settings.GROQ_API_KEY,
-                    base_url="https://api.groq.com/openai/v1",
-                    temperature=0.2,
-                    streaming=True,
-                )
+                model = get_cached_llm(streaming=True)
+                system_prompt = get_system_prompt(reasoning_mode)
                 try:
                     if reasoning_mode == "deep_think":
                         prompt = _build_deep_think_prompt(
@@ -594,31 +668,41 @@ async def stream_research(
                     else:
                         prompt = build_synthesis_prompt(clean_query, sources)
 
-                    async for chunk in model.astream([HumanMessage(content=prompt)]):
+                    async for chunk in model.astream(
+                        [SystemMessage(content=system_prompt), HumanMessage(content=prompt)]
+                    ):
                         token_text = chunk.content if isinstance(chunk.content, str) else ""
                         if token_text:
-                            answer += token_text
+                            answer_parts.append(token_text)
                             yield _sse_event("token", token_text)
                             await asyncio.sleep(0)
                 except Exception as exc:
                     logger.exception("Streaming research synthesis failed")
                     fallback = build_evidence_fallback(clean_query, sources, exc)
-                    if answer:
-                        answer = fallback
-                        yield _sse_event("replace", answer)
+                    if answer_parts:
+                        answer_parts = [fallback]
+                        yield _sse_event("replace", fallback)
                     else:
                         for chunk in _chunk_text(fallback, size=8):
-                            answer += chunk
+                            answer_parts.append(chunk)
                             yield _sse_event("token", chunk)
                             await asyncio.sleep(0.02)
 
+                answer = "".join(answer_parts)
                 if answer:
-                    citation_error = validate_citations(answer, sources)
-                    if citation_error:
-                        logger.warning("SSE citation validation failed: %s", citation_error)
-                        answer = build_evidence_fallback(clean_query, sources)
+                    output_guard = check_output_rails(answer)
+                    if (not output_guard.allowed) or output_guard.redactions:
+                        answer = output_guard.sanitized_text
                         yield _sse_event("replace", answer)
                         await asyncio.sleep(0)
+
+                    if output_guard.allowed:
+                        citation_error = validate_citations(answer, sources)
+                        if citation_error:
+                            logger.warning("SSE citation validation failed: %s", citation_error)
+                            answer = build_evidence_fallback(clean_query, sources)
+                            yield _sse_event("replace", answer)
+                            await asyncio.sleep(0)
             else:
                 synth_fn = (
                     deep_think_synthesize_node
@@ -649,15 +733,7 @@ async def stream_research(
             yield _sse_event("thought", "Synthesis complete — saving to research history...")
             await asyncio.sleep(0)
 
-            await persist_chat_exchange(
-                session=session,
-                session_id=sid,
-                query=raw_query,
-                answer=answer,
-                sources=sources,
-                key_findings=key_findings,
-                user_id=uid,
-            )
+            await _persist_stream_exchange(answer, sources, key_findings)
 
             yield _sse_event("done", json.dumps({
                 "session_id": sid,

@@ -1,4 +1,7 @@
+"use client";
+
 import { useState, useEffect, useRef } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import {
   Plus,
   BookOpen,
@@ -6,20 +9,17 @@ import {
   Lightbulb,
   Sparkles,
   ChevronDown,
-  ArrowUp,
   ArrowUpRight,
   Loader2,
-  CheckCircle2,
-  ExternalLink,
   Bot,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   Trash2,
   Upload,
-  Download,
-  Printer,
   Search,
+  ShieldCheck,
+  Database,
 } from "lucide-react";
 import {
   streamResearchQuery,
@@ -33,58 +33,34 @@ import {
   fetchCurrentUser,
   fetchProfileAvatar,
   uploadProfileAvatar,
+  saveResearchMemory,
 } from "./api";
 import { LandingPage } from "./components/LandingPage";
 import { AuthModal, type AuthModalMode } from "./components/AuthModal";
 import { ThemeToggle, type ThemeMode } from "./components/ThemeToggle";
+import { ChatWindow, type ChatWindowMessage } from "./components/ChatWindow";
+import { ObsidianBackdrop } from "./components/ui/obsidian-backdrop";
 import {
   downloadResearchReportMarkdown,
   openResearchReportPdf,
 } from "./reportExport";
 
-interface Message {
-  role: "user" | "assistant";
-  content: string;
-  sources?: ResearchResponse["sources"];
-  key_findings?: string[];
-  isError?: boolean;
-  isStreaming?: boolean;
-}
-
 interface AppProps {
   googleClientIdConfigured?: boolean;
 }
 
-function getInitialResetRouteState(): {
-  isResetRoute: boolean;
-  token: string;
-} {
-  const url = new URL(window.location.href);
-  const tokenParam = url.searchParams.get("token") || "";
-  const isResetRoute = url.pathname === "/reset-password" || Boolean(tokenParam);
-  return { isResetRoute, token: tokenParam };
-}
-
 export default function App({ googleClientIdConfigured = false }: AppProps) {
-  const [initialResetRoute] = useState(() => getInitialResetRouteState());
-  const [theme, setTheme] = useState<ThemeMode>(() =>
-    localStorage.getItem("syntrix-theme") === "light" ? "light" : "dark"
-  );
+  const reduceMotion = useReducedMotion() === true;
 
-  // Signed-out visitors start on the public landing page; signed-in users return to the studio.
-  const [currentView, setCurrentView] = useState<"app" | "landing">(() =>
-    localStorage.getItem("access_token") ? "app" : "landing"
-  );
-  
-  // Sidebar Toggle State
-  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 760);
+  // SSR-safe initial states (hydrated from browser storage/window in useEffect)
+  const [theme, setTheme] = useState<ThemeMode>("dark");
+  const [currentView, setCurrentView] = useState<"app" | "landing">("landing");
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
 
   // Auth state
-  const [authModalOpen, setAuthModalOpen] = useState(() => initialResetRoute.isResetRoute);
-  const [authMode, setAuthMode] = useState<AuthModalMode>(() =>
-    initialResetRoute.isResetRoute ? "reset" : "signup"
-  );
-  const [initialResetToken, setInitialResetToken] = useState(() => initialResetRoute.token);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<AuthModalMode>("signup");
+  const [initialResetToken, setInitialResetToken] = useState("");
   const [user, setUser] = useState<UserProfile | null>(null);
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -97,7 +73,7 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
   const [reasoningMode, setReasoningMode] = useState<"standard" | "deep_think">("deep_think");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<ChatWindowMessage[]>([]);
   const [currentSessionId, setCurrentSessionId] = useState<string>("");
   const [savedChats, setSavedChats] = useState<ChatSessionSummary[]>([]);
   const [historySearch, setHistorySearch] = useState("");
@@ -112,17 +88,39 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
   const [exportError, setExportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Client-side initialization (theme, viewport sidebar, reset route, saved session)
+  useEffect(() => {
+    const savedTheme = localStorage.getItem("syntrix-theme");
+    if (savedTheme === "light" || savedTheme === "dark") {
+      setTheme(savedTheme);
+    }
+    setSidebarOpen(window.innerWidth > 760);
+
+    const url = new URL(window.location.href);
+    const tokenParam = url.searchParams.get("token") || "";
+    const isResetRoute = url.pathname === "/reset-password" || Boolean(tokenParam);
+    if (isResetRoute) {
+      setInitialResetToken(tokenParam);
+      setAuthMode("reset");
+      setAuthModalOpen(true);
+      window.history.replaceState({}, document.title, "/");
+    }
+
+    const token = localStorage.getItem("access_token");
+    if (token) {
+      setCurrentView("app");
+    }
+  }, []);
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
-    localStorage.setItem("syntrix-theme", theme);
-  }, [theme]);
-
-  useEffect(() => {
-    if (initialResetRoute.isResetRoute) {
-      window.history.replaceState({}, document.title, "/");
+    try {
+      localStorage.setItem("syntrix-theme", theme);
+    } catch {
+      /* ignore storage errors */
     }
-  }, [initialResetRoute.isResetRoute]);
+  }, [theme]);
 
   useEffect(() => {
     const token = localStorage.getItem("access_token");
@@ -142,9 +140,10 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
           });
         if (!profile.avatar_url) return;
 
-        const imageUrl = profile.avatar_url === "/api/auth/me/avatar"
-          ? await fetchProfileAvatar()
-          : profile.avatar_url;
+        const imageUrl =
+          profile.avatar_url === "/api/auth/me/avatar"
+            ? await fetchProfileAvatar()
+            : profile.avatar_url;
         if (active) {
           setProfilePhoto(imageUrl);
         } else if (imageUrl?.startsWith("blob:")) {
@@ -279,26 +278,39 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
     }
   };
 
+  const handleSaveToMemory = async (msg: ChatWindowMessage) => {
+    await saveResearchMemory({
+      title: activeReportTitle.slice(0, 120),
+      content: msg.content,
+      session_id: currentSessionId || undefined,
+      tags: ["syntrix", reasoningMode],
+    });
+  };
+
   const quickActionCards = [
     {
       title: "Explore a topic",
-      desc: "Build a concise overview from current web and academic sources.",
+      desc: "Build a concise overview from current arXiv and web sources with citations.",
       icon: BookOpen,
-      prompt: "Give me an overview of recent research on autonomous AI agents."
+      prompt: "Give me an overview of recent research on autonomous AI research agents.",
+      index: "01",
     },
     {
       title: "Compare evidence",
-      desc: "Surface shared findings and differences across retrieved sources.",
+      desc: "Surface shared findings and contradictions across retrieved studies.",
       icon: GitCompareArrows,
-      prompt: "Compare the evidence for agentic RAG and traditional vector RAG."
+      prompt: "Compare the evidence for agentic RAG and traditional vector RAG.",
+      index: "02",
     },
     {
       title: "Find research gaps",
-      desc: "Review what sources cover and where unanswered questions remain.",
+      desc: "Identify open methodological questions and evaluation benchmarks.",
       icon: Lightbulb,
-      prompt: "What open research questions remain in reliable AI research agents?"
-    }
+      prompt: "What open research questions remain in reliable AI research agents?",
+      index: "03",
+    },
   ];
+
   const searchTerm = historySearch.trim().toLowerCase();
   const filteredChats = savedChats.filter((chat) =>
     chat.title.toLowerCase().includes(searchTerm)
@@ -308,6 +320,16 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
     setInitialResetToken("");
     setAuthMode(mode);
     setAuthModalOpen(true);
+  };
+
+  const handleOpenApp = (initialPrompt?: string) => {
+    setCurrentView("app");
+    if (initialPrompt) {
+      setQuery(initialPrompt);
+      window.setTimeout(() => {
+        void handleSubmit(initialPrompt);
+      }, 60);
+    }
   };
 
   const handleAuthSuccess = async (userData: UserProfile) => {
@@ -321,9 +343,11 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
       return;
     }
     try {
-      setProfilePhoto(userData.avatar_url === "/api/auth/me/avatar"
-        ? await fetchProfileAvatar()
-        : userData.avatar_url);
+      setProfilePhoto(
+        userData.avatar_url === "/api/auth/me/avatar"
+          ? await fetchProfileAvatar()
+          : userData.avatar_url
+      );
     } catch (err) {
       console.warn("Could not load profile photo:", err);
     }
@@ -379,11 +403,10 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
     const textToSend = userPrompt || query;
     if (!textToSend.trim() || loading) return;
 
-    // Cancel any in-flight stream
     abortStream.current?.();
     abortStream.current = null;
 
-    const userMessage: Message = { role: "user", content: textToSend };
+    const userMessage: ChatWindowMessage = { role: "user", content: textToSend };
     setMessages((prev) => [...prev, userMessage]);
     setQuery("");
     setLoading(true);
@@ -391,7 +414,6 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
     setStreamingSources([]);
     streamingSourcesRef.current = [];
 
-    // Placeholder assistant bubble that fills in as tokens arrive
     setMessages((prev) => [
       ...prev,
       { role: "assistant", content: "", isStreaming: true },
@@ -547,29 +569,36 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
       handleOpenAuth("login");
       return;
     }
-    if (!file.name.toLowerCase().endsWith('.pdf')) {
-      setUploadError('Only PDF files are supported.');
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      setUploadError("Only PDF files are supported.");
       return;
     }
     if (file.size > 20 * 1024 * 1024) {
-      setUploadError('File size exceeds 20 MB limit.');
+      setUploadError("File size exceeds 20 MB limit.");
       return;
     }
     setUploadingFile(true);
     setUploadError(null);
     try {
-      const sessionId = currentSessionId || `sess_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
+      const sessionId =
+        currentSessionId || `sess_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
       const result = await uploadPdfDocument(file, sessionId);
       if (!currentSessionId) {
         setCurrentSessionId(result.session_id);
       }
-      setMessages((prev) => [...prev, { role: "assistant", content: `📄 ${result.filename}\n\nPages: ${result.page_count} | Chars: ${result.total_chars}` }]);
-    } catch (err: any) {
-      console.warn('Upload error:', err);
-      setUploadError(err.message || 'Upload failed.');
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: `Indexed PDF: ${result.filename}\n\nPages: ${result.page_count} · Characters: ${result.total_chars}\nReady for session-scoped retrieval.`,
+        },
+      ]);
+    } catch (err: unknown) {
+      console.warn("Upload error:", err);
+      setUploadError(err instanceof Error ? err.message : "Upload failed.");
     } finally {
       setUploadingFile(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
 
@@ -578,8 +607,8 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
       <>
         <LandingPage
           theme={theme}
-          onThemeToggle={() => setTheme((current) => current === "dark" ? "light" : "dark")}
-          onOpenApp={() => setCurrentView("app")}
+          onThemeToggle={() => setTheme((current) => (current === "dark" ? "light" : "dark"))}
+          onOpenApp={handleOpenApp}
           onOpenAuth={handleOpenAuth}
         />
         {authModalOpen && (
@@ -596,40 +625,49 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
   }
 
   return (
-    <div data-theme={theme} className={`studio-shell h-screen w-screen bg-[#070a0e] text-white flex overflow-hidden ${sidebarOpen ? "sidebar-open" : ""}`}>
-      
+    <div
+      data-theme={theme}
+      className={`studio-shell h-screen w-screen flex overflow-hidden ${sidebarOpen ? "sidebar-open" : ""}`}
+    >
       {/* ===================== SIDEBAR ===================== */}
       <aside
         className={`${
           sidebarOpen ? "is-open border-r" : "is-closed border-r-0"
-        } studio-sidebar transition-all duration-300 ease-in-out h-full bg-[#090c10] border-white/[0.07] flex flex-col shrink-0 justify-between overflow-hidden z-20`}
+        } studio-sidebar h-full flex flex-col shrink-0 justify-between overflow-hidden z-20`}
       >
-        <div className="studio-sidebar__inner p-5 flex-1 flex flex-col min-w-0">
-          <div className="studio-brand flex items-center justify-between mb-7">
-            <div className="flex items-center gap-2.5">
-              <div className="w-6 h-6 rounded-full glow-orb-blue flex items-center justify-center shadow-md">
-                <Bot size={14} className="text-[#102328]" />
+        <div className="studio-sidebar__inner flex-1 flex flex-col min-w-0">
+          <div className="studio-brand flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setCurrentView("landing")}
+              className="flex items-center gap-2.5 bg-transparent border-0 text-left"
+              title="Back to landing page"
+            >
+              <div className="w-7 h-7 rounded-full glow-orb-amber flex items-center justify-center">
+                <Bot size={14} className="text-[#140a05]" />
               </div>
-              <span className="font-semibold text-base tracking-wide text-white">
-                Syntrix
+              <span className="font-semibold text-base tracking-wider uppercase text-[var(--text-primary)]">
+                SYNTR<span className="text-[var(--brand-accent)]">IX</span>
               </span>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setSidebarOpen(false)}
-                title="Close Sidebar"
-                className="text-gray-400 hover:text-white transition-colors p-1.5 rounded-lg hover:bg-white/5"
-              >
-                <PanelLeftClose size={16} />
-              </button>
-            </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(false)}
+              title="Close Sidebar"
+              aria-label="Close Sidebar"
+              className="text-[var(--text-subtle)] hover:text-[var(--text-primary)] transition-colors p-1.5 rounded-lg"
+            >
+              <PanelLeftClose size={16} />
+            </button>
           </div>
 
           <button
+            type="button"
             onClick={startNewChat}
-            className="studio-new-chat w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-gray-200 text-xs font-medium border border-white/[0.06] transition-all duration-200 mb-7 shadow-inner active:scale-[0.98]"
+            className="studio-new-chat w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium mb-5 active:scale-[0.98]"
           >
-            <Plus size={15} />
+            <Plus size={15} className="text-[var(--brand-accent-ink)]" />
             <span>New research</span>
           </button>
 
@@ -645,9 +683,7 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
           </label>
 
           <div className="studio-history flex-1 overflow-y-auto">
-            <span className="studio-section-label text-[11px] font-bold tracking-wider text-gray-500 uppercase px-1">
-              Recent
-            </span>
+            <span className="studio-section-label uppercase">Recent Sessions</span>
             {chatError && (
               <div
                 role="alert"
@@ -664,25 +700,25 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
                 </button>
               </div>
             )}
+
             <div className="mt-2.5 space-y-1">
               {filteredChats.length > 0 ? (
                 filteredChats.map((chat) => (
                   <div
                     key={chat.id}
                     onClick={() => handleSelectChat(chat.id, chat.title)}
-                    className={`studio-history__item group w-full flex items-center justify-between px-3 py-2 rounded-lg text-[12px] cursor-pointer transition-colors ${
-                      currentSessionId === chat.id
-                        ? "bg-white/[0.08] text-cyan-200 font-medium"
-                        : "text-gray-400 hover:text-gray-200 hover:bg-white/[0.03]"
+                    className={`studio-history__item group w-full flex items-center justify-between px-3 py-2 rounded-xl text-[12px] cursor-pointer transition-colors ${
+                      currentSessionId === chat.id ? "is-active" : ""
                     }`}
                   >
                     <span className="truncate pr-2">{chat.title}</span>
                     <button
+                      type="button"
                       onClick={(e) => handleDeleteChat(e, chat.id)}
                       disabled={deletingChatId === chat.id}
                       title="Delete chat"
                       aria-label={`Delete ${chat.title}`}
-                      className="opacity-0 group-hover:opacity-100 text-gray-500 hover:text-red-400 p-0.5 transition disabled:opacity-40"
+                      className="text-[var(--text-subtle)] hover:text-rose-400 p-0.5 transition disabled:opacity-40"
                     >
                       {deletingChatId === chat.id ? (
                         <Loader2 size={12} className="animate-spin" />
@@ -693,10 +729,10 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
                   </div>
                 ))
               ) : (
-                <p className="studio-history__empty px-2 py-3 text-xs leading-relaxed text-gray-500">
+                <p className="studio-history__empty px-2 py-3 text-xs leading-relaxed">
                   {historySearch.trim()
                     ? "No saved research matches your search."
-                    : "Your saved research will appear here."}
+                    : "Your saved research threads will appear here."}
                 </p>
               )}
             </div>
@@ -704,15 +740,16 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
 
           <div className="studio-sidebar__footer">
             <div className="studio-sidebar__appearance">
-              <span className="studio-sidebar__footer-label">Appearance</span>
+              <span className="studio-sidebar__footer-label">Theme</span>
               <div className="studio-sidebar__appearance-control">
-                <span>{theme === "dark" ? "Dark mode" : "Light mode"}</span>
+                <span>{theme === "dark" ? "Obsidian Amber" : "Warm Paper"}</span>
                 <ThemeToggle
                   theme={theme}
-                  onToggle={() => setTheme((current) => current === "dark" ? "light" : "dark")}
+                  onToggle={() => setTheme((current) => (current === "dark" ? "light" : "dark"))}
                 />
               </div>
             </div>
+
             <div className="studio-sidebar__account" ref={accountMenuRef}>
               <input
                 ref={profilePhotoInputRef}
@@ -732,31 +769,47 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
                   onClick={() => setAccountOpen((open) => !open)}
                 >
                   <span className="studio-account__avatar" aria-hidden="true">
-                    {profilePhoto
-                      ? <img src={profilePhoto} alt="" />
-                      : <span>{(user.name || user.email).slice(0, 1).toUpperCase()}</span>}
+                    {profilePhoto ? (
+                      <img src={profilePhoto} alt="" />
+                    ) : (
+                      <span>{(user.name || user.email).slice(0, 1).toUpperCase()}</span>
+                    )}
                   </span>
                   <span className="studio-account__name">{user.name || user.email}</span>
                   <ChevronDown size={14} className="studio-account__chevron" />
                 </button>
               ) : (
                 <div className="studio-sidebar__guest">
-                  <span className="studio-sidebar__guest-icon"><Bot size={15} /></span>
-                  <span className="studio-sidebar__guest-copy">
-                    <strong>Research workspace</strong>
-                    <small>Sign in to save your sessions</small>
+                  <span className="studio-sidebar__guest-icon">
+                    <Bot size={15} />
                   </span>
-                  <button type="button" onClick={() => handleOpenAuth("login")}>Sign in</button>
+                  <span className="studio-sidebar__guest-copy">
+                    <strong>Research studio</strong>
+                    <small>Sign in for PDFs & memory</small>
+                  </span>
+                  <button type="button" onClick={() => handleOpenAuth("login")}>
+                    Sign in
+                  </button>
                 </div>
               )}
+
               {user && accountOpen && (
-                <div id="account-settings-panel" className="studio-account__menu" aria-label="Account settings">
+                <div
+                  id="account-settings-panel"
+                  className="studio-account__menu"
+                  aria-label="Account settings"
+                >
                   <div className="studio-account__menu-heading">Account settings</div>
                   <div className="studio-account__identity">
-                    <span className="studio-account__avatar studio-account__avatar--large" aria-hidden="true">
-                      {profilePhoto
-                        ? <img src={profilePhoto} alt="" />
-                        : <span>{(user.name || user.email).slice(0, 1).toUpperCase()}</span>}
+                    <span
+                      className="studio-account__avatar studio-account__avatar--large"
+                      aria-hidden="true"
+                    >
+                      {profilePhoto ? (
+                        <img src={profilePhoto} alt="" />
+                      ) : (
+                        <span>{(user.name || user.email).slice(0, 1).toUpperCase()}</span>
+                      )}
                     </span>
                     <div className="studio-account__identity-copy">
                       <strong>{user.name || "Researcher"}</strong>
@@ -765,10 +818,16 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
                   </div>
                   <div className="studio-account__details">
                     {user.workspace_name && (
-                      <div><span>Workspace</span><strong>{user.workspace_name}</strong></div>
+                      <div>
+                        <span>Workspace</span>
+                        <strong>{user.workspace_name}</strong>
+                      </div>
                     )}
                     {user.research_domain && (
-                      <div><span>Research area</span><strong>{user.research_domain}</strong></div>
+                      <div>
+                        <span>Research area</span>
+                        <strong>{user.research_domain}</strong>
+                      </div>
                     )}
                   </div>
                   <button
@@ -777,10 +836,18 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
                     onClick={() => profilePhotoInputRef.current?.click()}
                     disabled={avatarUploading}
                   >
-                    {avatarUploading ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
+                    {avatarUploading ? (
+                      <Loader2 size={15} className="animate-spin" />
+                    ) : (
+                      <Upload size={15} />
+                    )}
                     {avatarUploading ? "Uploading photo…" : "Change profile photo"}
                   </button>
-                  {avatarError && <p className="studio-account__error" role="alert">{avatarError}</p>}
+                  {avatarError && (
+                    <p className="studio-account__error" role="alert">
+                      {avatarError}
+                    </p>
+                  )}
                   <button
                     type="button"
                     className="studio-account__menu-action studio-account__menu-action--logout"
@@ -795,6 +862,7 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
           </div>
         </div>
       </aside>
+
       {sidebarOpen && (
         <button
           type="button"
@@ -804,35 +872,50 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
         />
       )}
 
-      {/* ===================== MAIN CONTENT AREA ===================== */}
-      <main className="studio-main flex-1 h-full workspace-bg flex flex-col justify-between overflow-y-auto relative">
-        
+      {/* ===================== MAIN STUDIO CANVAS ===================== */}
+      <main className="studio-main flex-1 h-full flex flex-col justify-between overflow-hidden relative">
+        <ObsidianBackdrop variant="studio" />
+
         {/* Top Header Bar */}
-        <header className="studio-header w-full px-6 py-4 flex items-center justify-between shrink-0 z-10 border-b border-white/[0.04]">
+        <header className="studio-header w-full flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            {/* Toggle Sidebar Button if closed */}
             {!sidebarOpen && (
               <button
+                type="button"
                 onClick={() => setSidebarOpen(true)}
                 title="Open Sidebar"
                 aria-label="Open sidebar"
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] text-xs text-gray-300 border border-white/[0.08] transition"
+                className="chat-window-toolbar__btn"
               >
                 <PanelLeftOpen size={15} />
               </button>
             )}
 
             <div className="studio-breadcrumb">
-              <span>Workspace</span>
+              <span className="bracket-tag">workspace</span>
               <span className="studio-breadcrumb__divider">/</span>
-              <strong>Research studio</strong>
+              <strong>Research Studio</strong>
             </div>
           </div>
 
+          <div className="studio-status-pills">
+            <span className="studio-status-pill studio-status-pill--guarded">
+              <ShieldCheck size={12} />
+              <span>NeMo Rails</span>
+            </span>
+            <span className="studio-status-pill">
+              <Database size={12} />
+              <span>Pinecone Ready</span>
+            </span>
+            <span className="studio-status-pill studio-status-pill--mode">
+              <Sparkles size={12} />
+              <span>{reasoningMode === "deep_think" ? "Deep Think" : "Standard"}</span>
+            </span>
+          </div>
         </header>
 
         {/* Central Content */}
-        <div className="studio-content flex-1 flex flex-col items-center justify-center px-6 lg:px-16 w-full max-w-4xl mx-auto z-10 py-6">
+        <div className="studio-content flex-1 flex flex-col items-center justify-center w-full mx-auto">
           <input
             ref={fileInputRef}
             type="file"
@@ -841,29 +924,32 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
             disabled={uploadingFile}
             className="sr-only"
           />
-          
+
           {messages.length === 0 ? (
-            <div className="studio-home w-full flex flex-col items-center text-center">
-              
+            <motion.div
+              className="studio-home w-full flex flex-col items-center text-center"
+              initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            >
               <div className="studio-home__mark mb-5">
-                <div className="studio-home__mark-icon">
-                  <Sparkles size={24} strokeWidth={1.6} />
-                </div>
+                <Sparkles size={24} strokeWidth={1.7} />
               </div>
 
-              <h3 className="studio-home__eyebrow text-xs md:text-sm font-semibold tracking-[0.25em] text-gray-400 uppercase mb-2">
-                RESEARCH, MADE CLEAR
-              </h3>
-              <h1 className="studio-home__title text-2xl md:text-3xl lg:text-4xl font-normal text-white tracking-tight mb-3">
-                What are you curious about?
+              <span className="bracket-tag mb-3">research without guesswork</span>
+
+              <h1 className="studio-home__title">
+                What are you <span>investigating?</span>
               </h1>
               <p className="studio-home__description mb-8">
-                Explore a question, compare findings, or bring your own paper into the conversation.
+                Ask a research question, upload a PDF paper, or compare conflicting academic
+                evidence with live verified citations.
               </p>
 
-              <div className="studio-composer w-full input-pure-dark rounded-2xl p-4 text-left transition-all duration-200 mb-7">
+              {/* Main Frosted Glass Composer */}
+              <div className="studio-composer w-full p-4 text-left mb-7">
                 <div className="flex items-start gap-3 mb-4">
-                  <Sparkles size={17} className="text-cyan-300 shrink-0 mt-1" />
+                  <Sparkles size={17} className="text-[var(--brand-accent-ink)] shrink-0 mt-1.5" />
                   <input
                     type="text"
                     maxLength={2000}
@@ -872,25 +958,35 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
                     onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
                     placeholder="Ask a research question..."
                     aria-label="Research question"
-                    className="studio-composer__input w-full bg-transparent text-gray-100 placeholder-gray-500 text-sm md:text-base outline-none font-normal"
+                    className="studio-composer__input w-full bg-transparent outline-none font-normal"
                   />
                 </div>
 
-                <div className="studio-composer__footer flex items-center justify-between pt-3 border-t border-white/[0.04]">
-                  <div className="flex items-center gap-2">
+                <div className="studio-composer__footer flex items-center justify-between pt-3">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <button
+                      type="button"
                       onClick={() => fileInputRef.current?.click()}
                       disabled={uploadingFile}
-                      className="studio-composer__action flex items-center gap-2 px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-xs text-gray-300 transition disabled:opacity-50"
+                      className="studio-composer__action flex items-center gap-2 px-3.5 py-2 text-xs disabled:opacity-50"
                       aria-label="Upload a research PDF"
                     >
-                      {uploadingFile ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-                      <span>{uploadingFile ? "Uploading PDF" : "Add a paper"}</span>
+                      {uploadingFile ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <Upload size={14} />
+                      )}
+                      <span>{uploadingFile ? "Uploading PDF…" : "Add a paper"}</span>
                     </button>
 
                     <button
-                      onClick={() => setReasoningMode(reasoningMode === "deep_think" ? "standard" : "deep_think")}
-                      className={`studio-composer__action flex items-center gap-2 px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-xs text-gray-300 transition ${reasoningMode === "deep_think" ? "is-selected" : ""}`}
+                      type="button"
+                      onClick={() =>
+                        setReasoningMode(reasoningMode === "deep_think" ? "standard" : "deep_think")
+                      }
+                      className={`studio-composer__action flex items-center gap-2 px-3.5 py-2 text-xs ${
+                        reasoningMode === "deep_think" ? "is-selected" : ""
+                      }`}
                     >
                       <Sparkles size={14} />
                       <span>{reasoningMode === "deep_think" ? "Deep Think" : "Standard"}</span>
@@ -898,254 +994,79 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
                   </div>
 
                   <button
+                    type="button"
                     onClick={() => handleSubmit()}
                     disabled={loading || !query.trim()}
-                    className="studio-submit flex items-center justify-center gap-2"
+                    className="studio-submit flex items-center justify-center gap-1.5"
                   >
                     {loading ? <Loader2 size={15} className="animate-spin" /> : <span>Research</span>}
                     {!loading && <ArrowUpRight size={15} />}
                   </button>
                 </div>
               </div>
+
               {uploadError && (
-                <p className="studio-inline-error mb-5" role="alert">{uploadError}</p>
+                <p className="studio-inline-error mb-5" role="alert">
+                  {uploadError}
+                </p>
               )}
 
-              <div className="studio-prompt-grid w-full grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              <div className="studio-prompt-grid w-full grid grid-cols-1 md:grid-cols-3">
                 {quickActionCards.map((card, idx) => {
                   const Icon = card.icon;
                   return (
-                    <div
-                      key={idx}
+                    <motion.button
+                      key={card.title}
+                      type="button"
                       onClick={() => handleSubmit(card.prompt)}
-                      className="studio-prompt-card card-dark-pure rounded-2xl p-4 text-left cursor-pointer group transition-all duration-200"
+                      initial={reduceMotion ? false : { opacity: 0, y: 14 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.35, delay: 0.08 * idx }}
+                      className="studio-prompt-card p-5 text-left cursor-pointer group"
                     >
-                      <div className="flex items-center justify-between mb-3">
-                        <div className="studio-prompt-card__icon w-8 h-8 rounded-xl bg-white/[0.04] border border-white/[0.05] flex items-center justify-center text-gray-400 group-hover:text-sky-400 transition">
-                          <Icon size={15} />
+                      <div className="flex items-center justify-between mb-3.5">
+                        <div className="studio-prompt-card__icon w-9 h-9 rounded-xl flex items-center justify-center">
+                          <Icon size={16} />
                         </div>
-                        <ArrowUpRight
-                          size={15}
-                          className="text-gray-500 group-hover:text-white transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                        />
+                        <span className="font-mono text-[11px] text-[var(--text-subtle)]">
+                          {card.index}
+                        </span>
                       </div>
-                      <h4 className="text-xs md:text-sm font-semibold text-white mb-1 group-hover:text-cyan-200 transition">
+                      <h4 className="text-sm font-semibold text-[var(--text-primary)] mb-1.5 group-hover:text-[var(--brand-accent-ink)] transition">
                         {card.title}
                       </h4>
-                      <p className="text-[11px] text-gray-400 line-clamp-2 leading-relaxed">
+                      <p className="text-[11.5px] text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
                         {card.desc}
                       </p>
-                    </div>
+                    </motion.button>
                   );
                 })}
               </div>
-
-            </div>
+            </motion.div>
           ) : (
-            // Active Conversation Stream
-            <>
-            <div className="w-full flex items-center justify-between gap-3 border-b border-white/[0.06] pb-3 mb-2 shrink-0">
-              <span className="text-xs font-medium text-gray-400">Research report</span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleMarkdownExport}
-                  disabled={!canExportReport}
-                  aria-label="Download report as Markdown"
-                  title="Download report as Markdown"
-                  className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] text-gray-300 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <Download size={13} />
-                  <span>Markdown</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handlePdfExport}
-                  disabled={!canExportReport}
-                  aria-label="Print or save report as PDF"
-                  title="Print or save report as PDF"
-                  className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] text-gray-300 transition hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <Printer size={13} />
-                  <span>Save PDF</span>
-                </button>
-              </div>
-            </div>
-            {exportError && (
-              <p className="studio-inline-error mb-2 text-xs" role="alert">{exportError}</p>
-            )}
-            <div className="w-full flex-1 min-h-0 overflow-y-auto space-y-4 py-2 pr-2">
-              {messages.map((msg, index) => (
-                <div
-                  key={index}
-                  className={`studio-message flex flex-col ${
-                    msg.role === "user" ? "items-end" : "items-start"
-                  }`}
-                >
-                  {msg.role === "user" ? (
-                    <div className="studio-message__user max-w-[80%] bg-[#121620] border border-white/[0.08] rounded-2xl px-4 py-2.5 text-xs md:text-sm text-gray-200">
-                      {msg.content}
-                    </div>
-                  ) : msg.isError ? (
-                    <div className="studio-message__error max-w-[95%] w-full bg-red-950/30 border border-red-500/30 rounded-2xl p-5 text-xs md:text-sm text-red-300 shadow-lg">
-                      <div className="flex items-center gap-2 mb-2 text-red-400 font-medium text-xs">
-                        <Bot size={15} />
-                        <span>Request Failed</span>
-                      </div>
-                      <p className="text-red-300 mb-3">{msg.content}</p>
-                      <button
-                        onClick={() => handleSubmit()}
-                        disabled={loading || !query.trim()}
-                        className="px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] text-xs text-gray-300 transition disabled:opacity-40"
-                      >
-                        Retry
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="studio-message__assistant max-w-[95%] w-full bg-[#0d1118] border border-white/[0.07] rounded-2xl p-5 text-xs md:text-sm text-gray-200 shadow-lg">
-                      <div className="flex items-center gap-2 mb-3 text-sky-400 font-medium text-xs">
-                        <Bot size={15} />
-                        <span>Syntrix Research Agent</span>
-                      </div>
-                      
-                      <div className="studio-message__body whitespace-pre-line leading-relaxed text-gray-300 mb-4">
-                        {msg.content}
-                      </div>
-
-                      {msg.key_findings && msg.key_findings.length > 0 && (
-                        <div className="mt-4 pt-3 border-t border-white/[0.06]">
-                          <span className="text-[11px] font-semibold text-sky-400 uppercase tracking-wider block mb-2">
-                            Key Synthesis Findings
-                          </span>
-                          <div className="space-y-1.5">
-                            {msg.key_findings.map((finding, fIdx) => (
-                              <div key={fIdx} className="flex items-start gap-2 text-xs text-gray-300">
-                                <CheckCircle2 size={13} className="text-sky-400 shrink-0 mt-0.5" />
-                                <span>{finding}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {msg.sources && msg.sources.length > 0 && (
-                        <div className="mt-4 pt-3 border-t border-white/[0.06]">
-                          <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-2">
-                            Verified Citations & Sources
-                          </span>
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                            {msg.sources.map((src, sIdx) => (
-                              <div
-                                key={sIdx}
-                                id={`source-${src.source_id}`}
-                                className="studio-source bg-white/[0.03] border border-white/[0.05] rounded-xl p-2.5 text-xs hover:border-sky-400/30 transition"
-                              >
-                                <div className="flex items-center gap-2 mb-1">
-                                  <span className="shrink-0 px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-400 font-mono text-[10px] font-semibold">
-                                    {src.source_id}
-                                  </span>
-                                  {src.provider && (
-                                    <span className="text-[10px] text-gray-500 uppercase tracking-wide">
-                                      {src.provider}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="flex items-center justify-between text-gray-300 font-medium">
-                                  <span className="truncate">{src.title}</span>
-                                  {src.url && !src.url.startsWith("pdf://") && (
-                                    <a href={src.url} target="_blank" rel="noopener noreferrer">
-                                      <ExternalLink size={12} className="text-gray-500 shrink-0 ml-1 hover:text-sky-400 transition" />
-                                    </a>
-                                  )}
-                                </div>
-                                {src.snippet && (
-                                  <p className="text-[11px] text-gray-400 mt-1 line-clamp-2">
-                                    {src.snippet}
-                                  </p>
-                                )}
-                                {(src.authors || src.year || src.doi) && (
-                                  <p className="text-[10px] text-gray-500 mt-1">
-                                    {[src.authors, src.year, src.doi].filter(Boolean).join(" · ")}
-                                  </p>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ))}
-
-              {loading && (
-                <div className="studio-progress flex items-center gap-3 text-xs text-sky-400 bg-white/[0.04] border border-white/[0.06] rounded-xl px-4 py-2.5 w-fit">
-                  <Loader2 size={14} className="animate-spin shrink-0" />
-                  <div>
-                    <span>{thoughts.at(-1) || "Searching sources and preparing a synthesis…"}</span>
-                    {streamingSources.length > 0 && (
-                      <span className="studio-progress__sources">{streamingSources.length} sources found</span>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-            </>
-          )}
-
-          {/* Bottom input during active conversation */}
-          {messages.length > 0 && (
-            <div className="studio-composer studio-composer--compact w-full mt-4 input-pure-dark rounded-2xl p-3 text-left shrink-0">
-              {uploadError && <p className="studio-inline-error mb-3" role="alert">{uploadError}</p>}
-              <div className="flex items-center gap-3">
-                <input
-                  type="text"
-                  maxLength={2000}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-                  placeholder="Ask a follow-up..."
-                  aria-label="Ask a follow-up question"
-                  className="studio-composer__input w-full bg-transparent text-gray-200 placeholder-gray-500 text-sm outline-none font-normal"
-                />
-                {loading ? (
-                  <button
-                    type="button"
-                    onClick={handleCancelStream}
-                    className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-xs text-rose-200 font-medium transition shrink-0"
-                    aria-label="Stop research stream"
-                  >
-                    Stop
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => handleSubmit()}
-                    disabled={!query.trim()}
-                    className="studio-submit studio-submit--icon flex items-center justify-center"
-                    aria-label="Send research question"
-                  >
-                    <ArrowUp size={16} />
-                  </button>
-                )}
-              </div>
-              <div className="studio-composer__compact-footer">
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={uploadingFile}
-                  className="studio-composer__action flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-gray-300 transition disabled:opacity-50"
-                >
-                  {uploadingFile ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-                  {uploadingFile ? "Uploading PDF" : "Add a paper"}
-                </button>
-                <button
-                  onClick={() => setReasoningMode(reasoningMode === "deep_think" ? "standard" : "deep_think")}
-                  className={`studio-composer__action flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-gray-300 transition ${reasoningMode === "deep_think" ? "is-selected" : ""}`}
-                >
-                  <Sparkles size={13} />
-                  {reasoningMode === "deep_think" ? "Deep Think" : "Standard"}
-                </button>
-              </div>
-            </div>
+            <ChatWindow
+              messages={messages}
+              query={query}
+              onQueryChange={setQuery}
+              onSubmit={handleSubmit}
+              onCancelStream={handleCancelStream}
+              loading={loading}
+              thoughts={thoughts}
+              streamingSources={streamingSources}
+              reasoningMode={reasoningMode}
+              onToggleReasoningMode={() =>
+                setReasoningMode(reasoningMode === "deep_think" ? "standard" : "deep_think")
+              }
+              uploadingFile={uploadingFile}
+              uploadError={uploadError}
+              onTriggerUpload={() => fileInputRef.current?.click()}
+              canExportReport={canExportReport}
+              exportError={exportError}
+              onExportMarkdown={handleMarkdownExport}
+              onExportPdf={handlePdfExport}
+              isAuthenticated={Boolean(user)}
+              onSaveToMemory={handleSaveToMemory}
+            />
           )}
         </div>
       </main>

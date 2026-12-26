@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.vector_store import get_shared_http_session
 from app.db.models import User
 from app.db.session import get_session
 from google.oauth2 import id_token
@@ -16,6 +17,15 @@ from google.auth.transport import requests
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
+_google_transport_request: requests.Request | None = None
+
+
+def _get_google_transport_request() -> requests.Request:
+    """Reuse a single pooled transport session for Google JWKS verification."""
+    global _google_transport_request
+    if _google_transport_request is None:
+        _google_transport_request = requests.Request(session=get_shared_http_session())
+    return _google_transport_request
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -117,7 +127,7 @@ def verify_google_credential(credential: str) -> dict:
     try:
         google_user = id_token.verify_oauth2_token(
             credential,
-            requests.Request(),
+            _get_google_transport_request(),
             client_id,
         )
     except Exception as exc:

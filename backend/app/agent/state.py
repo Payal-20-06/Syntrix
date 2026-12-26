@@ -20,4 +20,6 @@ class ResearchState(TypedDict, total=False):
     key_findings: list[str]
     answer: str
     error: str | None
+    guardrail_blocked: bool
+    guardrail_reason: str | None
     messages: Annotated[list[BaseMessage], add_messages]

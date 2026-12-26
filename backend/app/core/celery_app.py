@@ -2,6 +2,7 @@ import asyncio
 from datetime import datetime, timezone
 import logging
 from celery import Celery
+from sqlalchemy.pool import NullPool
 from app.core.config import settings
 from app.core.preprocessing import get_preprocessed_cache_key
 
@@ -22,6 +23,11 @@ celery_app.conf.update(
     task_track_started=True,
     task_time_limit=300,  # 5 min hard limit
     task_soft_time_limit=240,  # 4 min soft limit
+    result_expires=3600,  # Expire task results in Redis after 1 hour to prevent Redis RAM bloat
+    worker_max_tasks_per_child=50,  # Recycle worker child processes to prevent long-term memory drift
+    worker_max_memory_per_child=400_000,  # 400 MB RSS cap per worker child (in KB)
+    worker_prefetch_multiplier=1,
+    broker_connection_retry_on_startup=True,
 )
 
 
@@ -39,8 +45,17 @@ async def _persist_async_task_completion(
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
     from app.db.models import ChatMessage, ChatSession, ResearchTask
 
-    worker_engine = create_async_engine(settings.DATABASE_URL, echo=False, pool_pre_ping=True)
-    session_factory = async_sessionmaker(bind=worker_engine, class_=AsyncSession, expire_on_commit=False)
+    # Use NullPool inside one-shot worker event loops so no idle pool objects leak per task
+    worker_engine = create_async_engine(
+        settings.DATABASE_URL,
+        echo=False,
+        poolclass=NullPool,
+    )
+    session_factory = async_sessionmaker(
+        bind=worker_engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+    )
     try:
         async with session_factory() as db:
             task_record = await db.scalar(select(ResearchTask).where(ResearchTask.id == task_id))
@@ -147,5 +162,9 @@ def execute_research_task(
             "status": "completed",
         }
     finally:
+        try:
+            loop.run_until_complete(loop.shutdown_asyncgens())
+        except Exception:
+            pass
+        asyncio.set_event_loop(None)
         loop.close()
-        

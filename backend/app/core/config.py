@@ -1,4 +1,5 @@
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -32,6 +33,8 @@ class Settings(BaseSettings):
 
     # Redis & Celery Configuration
     REDIS_URL: str = "redis://localhost:6379/0"
+    UPSTASH_REDIS_REST_URL: str = ""
+    UPSTASH_REDIS_REST_TOKEN: str = ""
     CELERY_BROKER_URL: str = "redis://localhost:6379/0"
     CELERY_RESULT_BACKEND: str = "redis://localhost:6379/0"
     CACHE_EXPIRATION_SECONDS: int = 3600  # 1 hour cache for research results
@@ -45,6 +48,28 @@ class Settings(BaseSettings):
     TAVILY_API_KEY: str = ""
     # Google OAuth
     GOOGLE_CLIENT_ID: str = ""
+
+    # Vector Store & Pinecone Cloud Memory Configuration
+    # VECTOR_STORE_BACKEND: "auto" (uses Pinecone when configured, else ChromaDB), "pinecone", or "chroma"
+    VECTOR_STORE_BACKEND: str = "auto"
+    PINECONE_API_KEY: str = ""
+    PINECONE_INDEX_NAME: str = "quickstart"
+    PINECONE_INDEX_HOST: str = ""
+    PINECONE_NAMESPACE: str = "syntrix"
+    PINECONE_EMBED_MODEL: str = "multilingual-e5-large"
+    PINECONE_API_VERSION: str = "2025-01"
+    PINECONE_DIMENSION: int = 1024
+
+    # Cloud Deployment & Resource Controls
+    ENABLE_STARTUP_WARMUP: bool = False
+    DB_POOL_SIZE: int = 5
+    DB_MAX_OVERFLOW: int = 10
+    DB_POOL_RECYCLE_SECONDS: int = 1800
+
+    # Security Guardrails (NeMo Guardrails config + deterministic security rails)
+    GUARDRAILS_ENABLED: bool = True
+    GUARDRAILS_USE_NEMO_RUNTIME: bool = False
+    GUARDRAILS_CONFIG_DIR: str = str(BASE_DIR / "app" / "guardrails_config")
 
     # Password-reset email delivery (explicit SMTP configuration required)
     SMTP_HOST: str = ""
@@ -64,11 +89,33 @@ class Settings(BaseSettings):
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
     def use_asyncpg_for_postgres(cls, value: str) -> str:
-        if value.startswith("postgres://"):
-            return value.replace("postgres://", "postgresql+asyncpg://", 1)
-        if value.startswith("postgresql://"):
-            return value.replace("postgresql://", "postgresql+asyncpg://", 1)
-        return value
+        normalized = value.strip()
+        if normalized.startswith("postgres://"):
+            normalized = normalized.replace("postgres://", "postgresql+asyncpg://", 1)
+        elif normalized.startswith("postgresql://"):
+            normalized = normalized.replace("postgresql://", "postgresql+asyncpg://", 1)
+
+        # Normalize libpq query params (e.g. Neon's sslmode=require&channel_binding=require)
+        # for SQLAlchemy's asyncpg dialect, which expects `ssl=require` and rejects `channel_binding`.
+        if normalized.startswith("postgresql+asyncpg://") and "?" in normalized:
+            parts = urlsplit(normalized)
+            query_items = parse_qsl(parts.query, keep_blank_values=True)
+            cleaned_items: list[tuple[str, str]] = []
+            has_ssl = any(k.lower() == "ssl" for k, _ in query_items)
+            for k, v in query_items:
+                kl = k.lower()
+                if kl == "channel_binding":
+                    continue
+                if kl == "sslmode":
+                    if not has_ssl and v:
+                        cleaned_items.append(("ssl", v))
+                        has_ssl = True
+                    continue
+                cleaned_items.append((k, v))
+            normalized = urlunsplit(
+                (parts.scheme, parts.netloc, parts.path, urlencode(cleaned_items), parts.fragment)
+            )
+        return normalized
 
     @property
     def is_production(self) -> bool:
@@ -84,6 +131,29 @@ class Settings(BaseSettings):
         if self.SMTP_USERNAME.strip() and not self.SMTP_PASSWORD:
             return False
         return True
+
+    @property
+    def is_upstash_rest_configured(self) -> bool:
+        return bool(
+            self.UPSTASH_REDIS_REST_URL.strip()
+            and self.UPSTASH_REDIS_REST_TOKEN.strip()
+        )
+
+    @property
+    def is_pinecone_configured(self) -> bool:
+        return bool(
+            self.PINECONE_API_KEY.strip()
+            and (self.PINECONE_INDEX_HOST.strip() or self.PINECONE_INDEX_NAME.strip())
+        )
+
+    @property
+    def active_vector_backend(self) -> str:
+        backend = (self.VECTOR_STORE_BACKEND or "auto").strip().lower()
+        if backend == "pinecone":
+            return "pinecone"
+        if backend == "chroma":
+            return "chroma"
+        return "pinecone" if self.is_pinecone_configured else "chroma"
 
     @property
     def frontend_base_url(self) -> str:

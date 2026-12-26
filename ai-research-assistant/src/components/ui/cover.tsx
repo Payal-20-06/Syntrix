@@ -5,7 +5,7 @@ import { useRef } from "react";
 import { cn } from "cn";
 
 const SparklesCore = lazy(() =>
-  import("@/components/ui/sparkles").then(({ SparklesCore: Component }) => ({
+  import("./sparkles").then(({ SparklesCore: Component }) => ({
     default: Component,
   })),
 );

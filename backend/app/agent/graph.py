@@ -12,7 +12,7 @@ from app.agent.state import ResearchState
 
 def _route_after_research(state: ResearchState) -> str:
     """Route to deep_think path or standard synthesis based on reasoning_mode."""
-    if state.get("error"):
+    if state.get("error") or state.get("guardrail_blocked"):
         return "synthesize"
     if (state.get("reasoning_mode") or "standard") == "deep_think":
         return "reflect"

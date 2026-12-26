@@ -8,8 +8,14 @@ import {
 export type { SSEEventType };
 
 // API Configuration & client for FastAPI backend
+const resolvedApiBase =
+  typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_API_BASE_URL !== undefined
+    ? process.env.NEXT_PUBLIC_API_BASE_URL
+    : typeof process !== 'undefined' && process.env?.VITE_API_BASE_URL !== undefined
+      ? process.env.VITE_API_BASE_URL
+      : 'http://127.0.0.1:8001';
 
-export const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL ?? 'http://127.0.0.1:8001';
+export const API_BASE_URL = resolvedApiBase;
 
 export interface UserProfile {
   id: string | number;
@@ -438,5 +444,59 @@ export async function uploadPdfDocument(
     throw new Error(await extractErrorDetail(response, `Upload failed: ${response.status}`));
   }
 
+  return response.json();
+}
+
+// ----------------- PINECONE MEMORY API -----------------
+
+export interface MemoryItem {
+  memory_id: string;
+  title: string;
+  content: string;
+  session_id?: string | null;
+  source_url?: string | null;
+  tags: string[];
+  score?: number | null;
+  backend: string;
+  created_at?: string | null;
+}
+
+export async function saveResearchMemory(payload: {
+  title?: string;
+  content: string;
+  session_id?: string;
+  tags?: string[];
+}): Promise<MemoryItem> {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/memory`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new Error(await extractErrorDetail(response, `Could not save memory: ${response.status}`));
+  }
+  return response.json();
+}
+
+export async function searchResearchMemories(
+  query: string,
+  topK = 5,
+): Promise<{ backend: string; pinecone_configured: boolean; results: MemoryItem[] }> {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_BASE_URL}/api/memory/search`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ query, top_k: topK }),
+  });
+  if (!response.ok) {
+    throw new Error(await extractErrorDetail(response, `Memory search failed: ${response.status}`));
+  }
   return response.json();
 }

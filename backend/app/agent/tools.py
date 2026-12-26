@@ -1,20 +1,20 @@
-from pathlib import Path
 import logging
 from typing import Any
 
-import chromadb
-import requests
 from langchain_core.tools import tool
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from app.core.config import settings
+from app.core.vector_store import (
+    CHROMA_DIR,
+    delete_pdf_chunks,
+    get_shared_http_session,
+    has_session_pdf_chunks,
+    query_pdf_chunks,
+    upsert_pdf_chunks,
+)
 
 logger = logging.getLogger(__name__)
-# ChromaDB Persistent Vector Store for Session-Scoped PDF RAG (Feature 4)
-
-CHROMA_DIR = Path(__file__).resolve().parent.parent.parent / "chroma_db"
-_chroma_client = chromadb.PersistentClient(path=str(CHROMA_DIR))
-_papers_collection = _chroma_client.get_or_create_collection(name="uploaded_papers")
 
 _text_splitter = RecursiveCharacterTextSplitter(
     chunk_size=1000,
@@ -31,41 +31,29 @@ def delete_pdf_document(session_id: str, filename: str) -> None:
     """Remove indexed PDF chunks for a single file within a session."""
     if not session_id or not filename:
         return
-    _papers_collection.delete(
-        where={"$and": [{"session_id": session_id}, {"filename": filename}]}
-    )
+    delete_pdf_chunks(session_id, filename=filename)
 
 
 def delete_session_pdf_chunks(session_id: str) -> None:
     """Remove all indexed PDF chunks belonging to one chat session."""
     if not session_id:
         return
-    _papers_collection.delete(where={"session_id": session_id})
+    delete_pdf_chunks(session_id)
 
 
 def session_has_pdf_documents(session_id: str) -> bool:
     """Return whether a session has any indexed PDF chunks."""
     if not session_id:
         return False
-    result = _papers_collection.get(
-        where={"session_id": session_id},
-        limit=1,
-        include=["metadatas"],
-    )
-    return bool(result.get("ids"))
+    return has_session_pdf_chunks(session_id)
 
 
 def index_pdf_document(session_id: str, filename: str, pages: list[dict[str, Any]]) -> int:
-    """Chunk extracted PDF pages and upsert embeddings into ChromaDB scoped by session_id."""
+    """Chunk extracted PDF pages and upsert embeddings into Pinecone or lazy ChromaDB."""
     if not session_id or not pages:
         return 0
 
-    delete_pdf_document(session_id, filename)
-
-    ids: list[str] = []
-    documents: list[str] = []
-    metadatas: list[dict[str, Any]] = []
-
+    chunks_with_meta: list[dict[str, Any]] = []
     for page in pages:
         page_num = int(page.get("page_number", 1))
         page_text = (page.get("text") or "").strip()
@@ -74,25 +62,18 @@ def index_pdf_document(session_id: str, filename: str, pages: list[dict[str, Any
 
         chunks = _text_splitter.split_text(page_text)
         for chunk_idx, chunk in enumerate(chunks):
-            ids.append(f"{session_id}:{filename}:p{page_num}:c{chunk_idx}")
-            documents.append(chunk)
-            metadatas.append(
+            chunks_with_meta.append(
                 {
-                    "session_id": session_id,
-                    "filename": filename,
+                    "text": chunk,
                     "page_number": page_num,
                     "chunk_index": chunk_idx,
                 }
             )
 
-    if documents:
-        _papers_collection.upsert(
-            ids=ids,
-            documents=documents,
-            metadatas=metadatas,
-        )
+    if not chunks_with_meta:
+        return 0
 
-    return len(documents)
+    return upsert_pdf_chunks(session_id, filename, chunks_with_meta)
 
 
 @tool
@@ -103,38 +84,7 @@ def search_uploaded_papers(query: str, session_id: str, top_k: int = 5) -> list[
     """
     if not session_id or not query.strip():
         return []
-
-    collection_size = _papers_collection.count()
-    if collection_size == 0:
-        return []
-
-    result_count = min(max(top_k, 1), collection_size)
-    results = _papers_collection.query(
-        query_texts=[query.strip()],
-        n_results=result_count,
-        where={"session_id": session_id},
-    )
-
-    docs = (results.get("documents") or [[]])[0]
-    metas = (results.get("metadatas") or [[]])[0]
-    distances = (results.get("distances") or [[]])[0]
-
-    matches: list[dict[str, Any]] = []
-    for idx, text in enumerate(docs):
-        meta = metas[idx] if idx < len(metas) else {}
-        filename = meta.get("filename", "uploaded.pdf")
-        page_num = meta.get("page_number", 1)
-        score = round(1.0 - float(distances[idx]), 4) if idx < len(distances) else None
-        matches.append(
-            {
-                "title": f"{filename} (Page {page_num})",
-                "url": f"pdf://{filename}#page={page_num}",
-                "snippet": text,
-                "score": score,
-            }
-        )
-    return matches
-
+    return query_pdf_chunks(session_id=session_id, query=query, top_k=top_k)
 
 
 # Web & Academic Literature Search Tools
@@ -152,7 +102,8 @@ def search_tavily(query: str, max_results: int = 5) -> list[dict[str, Any]]:
         "include_answer": False,
     }
     try:
-        res = requests.post(url, json=payload, timeout=10)
+        http = get_shared_http_session()
+        res = http.post(url, json=payload, timeout=10)
     except Exception as exc:
         logger.exception("Tavily request error")
         raise SearchProviderError("Tavily search provider failed.") from exc
@@ -178,11 +129,23 @@ def search_tavily(query: str, max_results: int = 5) -> list[dict[str, Any]]:
     ]
 
 
+_arxiv_client: Any = None
+
+
+def _get_arxiv_client() -> Any:
+    global _arxiv_client
+    if _arxiv_client is None:
+        import arxiv
+
+        _arxiv_client = arxiv.Client()
+    return _arxiv_client
+
+
 def search_arxiv(query: str, max_results: int = 3) -> list[dict[str, Any]]:
     try:
         import arxiv
 
-        client = arxiv.Client()
+        client = _get_arxiv_client()
         search = arxiv.Search(
             query=query,
             max_results=max_results,

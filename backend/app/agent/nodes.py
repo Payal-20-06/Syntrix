@@ -1,15 +1,63 @@
 import logging
 import re
+import threading
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
+from app.agent.prompts import get_system_prompt
 from app.agent.state import ResearchState
 from app.agent.tools import web_search
 from app.core.config import settings
+from app.core.guardrails import (
+    check_input_rails,
+    check_output_rails,
+    sanitize_retrieved_sources,
+)
 from app.agent.tools import search_uploaded_papers
 
 logger = logging.getLogger(__name__)
+_llm_lock = threading.Lock()
+_llm_cache: dict[tuple[str, str, str, bool], ChatOpenAI] = {}
+
+
+def get_cached_llm(streaming: bool = False) -> ChatOpenAI:
+    """Return a cached ChatOpenAI instance so httpx connection pools are reused across requests."""
+    cache_key = (
+        settings.GROQ_MODEL,
+        settings.GROQ_API_KEY,
+        "https://api.groq.com/openai/v1",
+        streaming,
+    )
+    cached = _llm_cache.get(cache_key)
+    if cached is not None and type(cached) is ChatOpenAI:
+        return cached
+
+    with _llm_lock:
+        cached = _llm_cache.get(cache_key)
+        if cached is not None and type(cached) is ChatOpenAI:
+            return cached
+        kwargs: dict = {
+            "model": settings.GROQ_MODEL,
+            "api_key": settings.GROQ_API_KEY,
+            "base_url": "https://api.groq.com/openai/v1",
+            "temperature": 0.2,
+        }
+        if streaming:
+            kwargs["streaming"] = True
+        instance = ChatOpenAI(**kwargs)
+        # Only cache genuine ChatOpenAI objects (so monkeypatched MagicMocks in tests stay isolated)
+        if type(instance) is ChatOpenAI:
+            if len(_llm_cache) >= 8:
+                _llm_cache.clear()
+            _llm_cache[cache_key] = instance
+        return instance
+
+
+def clear_llm_cache() -> None:
+    """Clear cached LLM instances on application shutdown."""
+    with _llm_lock:
+        _llm_cache.clear()
 
 
 def assign_source_ids(sources: list[dict]) -> list[dict]:
@@ -97,26 +145,41 @@ def planner_node(state: ResearchState) -> dict:
             "error": "A research query is required.",
         }
 
+    input_check = check_input_rails(query)
+    if not input_check.allowed:
+        return {
+            "plan": [],
+            "answer": input_check.reason or "Request blocked by security guardrails.",
+            "key_findings": [],
+            "error": None,
+            "guardrail_blocked": True,
+            "guardrail_reason": input_check.reason,
+        }
+
+    safe_query = input_check.sanitized_text or query
     mode = state.get("reasoning_mode") or "standard"
 
     if mode == "deep_think":
         plan = [
-            f"Step 1 — Deconstruct '{query}' into focused sub-questions",
+            f"Step 1 — Deconstruct '{safe_query}' into focused sub-questions",
             "Step 2 — Retrieve literature for each sub-question",
             "Step 3 — Cross-validate sources and flag conflicting evidence",
             "Step 4 — Synthesize a cited answer from validated evidence",
         ]
     else:
         plan = [
-            f"Search sources for: {query}",
+            f"Search sources for: {safe_query}",
             "Synthesize a concise cited answer",
         ]
 
     return {
+        "query": safe_query,
         "plan": plan,
         "reasoning_mode": mode,
-        "messages": [HumanMessage(content=query)],
+        "messages": [HumanMessage(content=safe_query)],
         "error": None,
+        "guardrail_blocked": False,
+        "guardrail_reason": None,
     }
 
 
@@ -156,7 +219,7 @@ def _filter_valid_prefetched(prefetched_sources: list | None) -> list[dict]:
 
 
 def research_node(state: ResearchState) -> dict:
-    if state.get("error"):
+    if state.get("error") or state.get("guardrail_blocked"):
         return {"sources": [], "key_findings": []}
 
     query = state["query"].strip()
@@ -205,6 +268,7 @@ def research_node(state: ResearchState) -> dict:
             }
 
     sources = assign_source_ids(_deduplicate_sources(sources))
+    sources, _ = sanitize_retrieved_sources(sources)
     key_findings = [
         source["snippet"].strip()
         for source in sources
@@ -214,29 +278,33 @@ def research_node(state: ResearchState) -> dict:
 
 
 def synthesize_node(state: ResearchState) -> dict:
+    if state.get("guardrail_blocked"):
+        refusal = state.get("guardrail_reason") or state.get("answer") or "Request blocked by security guardrails."
+        return {"answer": refusal, "messages": [AIMessage(content=refusal)]}
     if state.get("error"):
         return {"answer": state["error"]}
 
-    sources = state.get("sources", [])
+    sources, _ = sanitize_retrieved_sources(state.get("sources", []))
     key_findings = state.get("key_findings", [])
     if not sources:
         answer = "I could not find any sources for this query."
     elif settings.GROQ_API_KEY:
-        model = ChatOpenAI(
-            model=settings.GROQ_MODEL,
-            api_key=settings.GROQ_API_KEY,
-            base_url="https://api.groq.com/openai/v1",
-            temperature=0.2,
-        )
+        model = get_cached_llm(streaming=False)
         prompt = build_synthesis_prompt(state["query"], sources)
+        system_prompt = get_system_prompt("standard")
         try:
-            response = model.invoke([HumanMessage(content=prompt)])
+            response = model.invoke(
+                [SystemMessage(content=system_prompt), HumanMessage(content=prompt)]
+            )
             answer = str(response.content)
+            output_check = check_output_rails(answer)
+            answer = output_check.sanitized_text
             # Validate that every cited [Sx] ID exists in this response's sources
-            citation_error = validate_citations(answer, sources)
-            if citation_error:
-                logger.warning("Citation validation failed — using evidence fallback. %s", citation_error)
-                answer = build_evidence_fallback(state["query"], sources)
+            if output_check.allowed:
+                citation_error = validate_citations(answer, sources)
+                if citation_error:
+                    logger.warning("Citation validation failed — using evidence fallback. %s", citation_error)
+                    answer = build_evidence_fallback(state["query"], sources)
         except Exception as exc:
             logger.exception("Research synthesis failed")
             answer = build_evidence_fallback(state["query"], sources, exc)
@@ -259,7 +327,7 @@ def reflect_node(state: ResearchState) -> dict:
     keyword heuristics.  No LLM call is made here; this is a lightweight
     structural check that runs in-process.
     """
-    if state.get("error"):
+    if state.get("error") or state.get("guardrail_blocked"):
         return {"conflicts": []}
 
     sources = state.get("sources") or []
@@ -293,11 +361,14 @@ def deep_think_synthesize_node(state: ResearchState) -> dict:
     2. Surfaces any detected conflicts so the model can address them.
     3. Requires the model to cite every claim with a bracket ID.
     """
+    if state.get("guardrail_blocked"):
+        refusal = state.get("guardrail_reason") or state.get("answer") or "Request blocked by security guardrails."
+        return {"answer": refusal, "messages": [AIMessage(content=refusal)]}
     if state.get("error"):
         return {"answer": state["error"]}
 
     query = state["query"]
-    sources = state.get("sources") or []
+    sources, _ = sanitize_retrieved_sources(state.get("sources") or [])
     key_findings = state.get("key_findings") or []
     conflicts = state.get("conflicts") or []
 
@@ -316,20 +387,21 @@ def deep_think_synthesize_node(state: ResearchState) -> dict:
         )
         return {"answer": answer, "messages": [AIMessage(content=answer)]}
 
-    model = ChatOpenAI(
-        model=settings.GROQ_MODEL,
-        api_key=settings.GROQ_API_KEY,
-        base_url="https://api.groq.com/openai/v1",
-        temperature=0.2,
-    )
+    model = get_cached_llm(streaming=False)
     prompt = _build_deep_think_prompt(query, sub_questions, sources, conflicts)
+    system_prompt = get_system_prompt("deep_think")
     try:
-        response = model.invoke([HumanMessage(content=prompt)])
+        response = model.invoke(
+            [SystemMessage(content=system_prompt), HumanMessage(content=prompt)]
+        )
         answer = str(response.content)
-        citation_error = validate_citations(answer, sources)
-        if citation_error:
-            logger.warning("deep_think_synthesize citation error: %s", citation_error)
-            answer = build_evidence_fallback(query, sources)
+        output_check = check_output_rails(answer)
+        answer = output_check.sanitized_text
+        if output_check.allowed:
+            citation_error = validate_citations(answer, sources)
+            if citation_error:
+                logger.warning("deep_think_synthesize citation error: %s", citation_error)
+                answer = build_evidence_fallback(query, sources)
     except Exception as exc:
         logger.exception("deep_think synthesis failed")
         answer = build_evidence_fallback(query, sources, exc)

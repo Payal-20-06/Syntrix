@@ -9,6 +9,8 @@ logger = logging.getLogger(__name__)
 PREFETCH_TTL_SECONDS = 1800
 PREFETCH_MAX_AGE_SECONDS = 900
 
+_background_tasks: set[asyncio.Task] = set()
+
 
 def get_fresh_prefetched_sources(query: str, now: float | None = None) -> list[dict]:
     """Return valid sources from a recent prefetch, or an empty list if stale."""
@@ -65,11 +67,26 @@ async def background_prefetch_and_cache(query: str) -> None:
                 expire_seconds=PREFETCH_TTL_SECONDS,
             )
             logger.info("Background prefetch completed for: '%s'", normalized)
+    except asyncio.CancelledError:
+        raise
     except Exception as exc:
         logger.warning("Background prefetch failed for '%s': %s", normalized, exc)
 
 
 async def warmup_popular_topics(topics: list[str]) -> None:
-    """Pre-warm cache on application startup for common research topics."""
+    """Pre-warm cache on application startup with tracked background tasks."""
     for topic in topics:
-        asyncio.create_task(background_prefetch_and_cache(topic))
+        task = asyncio.create_task(background_prefetch_and_cache(topic))
+        _background_tasks.add(task)
+        task.add_done_callback(_background_tasks.discard)
+
+
+async def cancel_background_prefetch_tasks() -> None:
+    """Cancel any in-flight warmup tasks during application shutdown."""
+    if not _background_tasks:
+        return
+    pending = list(_background_tasks)
+    for task in pending:
+        task.cancel()
+    await asyncio.gather(*pending, return_exceptions=True)
+    _background_tasks.clear()
