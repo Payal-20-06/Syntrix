@@ -2,16 +2,20 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import {
   ArrowUp,
   BookmarkCheck,
   BookmarkPlus,
   Bot,
   Check,
-  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   ExternalLink,
+  FileText,
   Loader2,
   Printer,
   ShieldCheck,
@@ -52,9 +56,18 @@ interface ChatWindowProps {
   onSaveToMemory?: (msg: ChatWindowMessage) => Promise<void>;
 }
 
+function cleanSnippetPreview(text?: string): string {
+  if (!text) return "";
+  return text
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[#*`_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /**
- * Theme-aware Obsidian-Amber ChatWindow with Framer Motion animations,
- * live thought trace indicator, citation cards, copy button, and Pinecone memory pinning.
+ * Theme-aware Obsidian-Amber ChatWindow with ChatGPT/Gemini-style Markdown rendering
+ * (headings, tables, lists, code blocks, clean collapsible citations) and Framer Motion transitions.
  */
 export function ChatWindow({
   messages,
@@ -82,6 +95,7 @@ export function ChatWindow({
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [savingIndex, setSavingIndex] = useState<number | null>(null);
   const [savedIndices, setSavedIndices] = useState<Set<number>>(() => new Set());
+  const [openSourcesIndices, setOpenSourcesIndices] = useState<Set<number>>(() => new Set());
   const [memoryNotice, setMemoryNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -99,6 +113,18 @@ export function ChatWindow({
     } catch {
       /* ignore clipboard failure */
     }
+  };
+
+  const toggleSources = (index: number) => {
+    setOpenSourcesIndices((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) {
+        next.delete(index);
+      } else {
+        next.add(index);
+      }
+      return next;
+    });
   };
 
   const handlePinMemory = async (index: number, msg: ChatWindowMessage) => {
@@ -176,166 +202,200 @@ export function ChatWindow({
       {/* Animated Message Stream */}
       <div className="chat-window-stream">
         <AnimatePresence initial={false}>
-          {messages.map((msg, index) => (
-            <motion.div
-              key={`${msg.role}-${index}`}
-              initial={reduceMotion ? false : { opacity: 0, y: 14, scale: 0.99 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-              className={`studio-message flex flex-col ${
-                msg.role === "user" ? "items-end" : "items-start"
-              }`}
-            >
-              {msg.role === "user" ? (
-                <div className="studio-message__user px-4 py-3 text-xs md:text-sm">
-                  {msg.content}
-                </div>
-              ) : msg.isError ? (
-                <div className="studio-message__error max-w-[96%] w-full p-5 text-xs md:text-sm text-rose-300 shadow-lg">
-                  <div className="flex items-center gap-2 mb-2 text-rose-400 font-medium text-xs">
-                    <Bot size={15} />
-                    <span>Request Blocked / Failed</span>
+          {messages.map((msg, index) => {
+            const sourcesOpen = openSourcesIndices.has(index);
+            return (
+              <motion.div
+                key={`${msg.role}-${index}`}
+                initial={reduceMotion ? false : { opacity: 0, y: 12, scale: 0.99 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className={`studio-message flex flex-col ${
+                  msg.role === "user" ? "items-end" : "items-start"
+                }`}
+              >
+                {msg.role === "user" ? (
+                  <div className="studio-message__user px-4 py-3 text-xs md:text-sm">
+                    {msg.content}
                   </div>
-                  <p className="mb-3 leading-relaxed">{msg.content}</p>
-                  <button
-                    type="button"
-                    onClick={() => onSubmit()}
-                    disabled={loading || !query.trim()}
-                    className="chat-window-toolbar__btn"
-                  >
-                    Retry
-                  </button>
-                </div>
-              ) : (
-                <div className="studio-message__assistant max-w-[96%] w-full p-5 text-xs md:text-sm">
-                  <div className="studio-message__assistant-head">
-                    <div className="studio-message__agent-badge">
-                      <span className="w-6 h-6 rounded-full bg-[var(--brand-accent-soft)] border border-[var(--theme-border-strong)] inline-flex items-center justify-center">
-                        <Bot size={13} />
-                      </span>
-                      <span>Syntrix Research Agent</span>
-                      {msg.isStreaming && (
-                        <span className="text-[10px] font-mono text-[var(--text-subtle)]">
-                          streaming…
+                ) : msg.isError ? (
+                  <div className="studio-message__error max-w-[96%] w-full p-5 text-xs md:text-sm text-rose-300 shadow-lg">
+                    <div className="flex items-center gap-2 mb-2 text-rose-400 font-medium text-xs">
+                      <Bot size={15} />
+                      <span>Request Blocked / Failed</span>
+                    </div>
+                    <p className="mb-3 leading-relaxed">{msg.content}</p>
+                    <button
+                      type="button"
+                      onClick={() => onSubmit()}
+                      disabled={loading || !query.trim()}
+                      className="chat-window-toolbar__btn"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : (
+                  <div className="studio-message__assistant max-w-[96%] w-full p-5 text-xs md:text-sm">
+                    <div className="studio-message__assistant-head">
+                      <div className="studio-message__agent-badge">
+                        <span className="w-6 h-6 rounded-full bg-[var(--brand-accent-soft)] border border-[var(--theme-border-strong)] inline-flex items-center justify-center">
+                          <Bot size={13} />
                         </span>
+                        <span>Syntrix</span>
+                        {msg.isStreaming && (
+                          <span className="text-[10px] font-mono text-[var(--text-subtle)]">
+                            generating…
+                          </span>
+                        )}
+                      </div>
+
+                      {!msg.isStreaming && msg.content.trim() && (
+                        <div className="flex items-center gap-1.5">
+                          {isAuthenticated && onSaveToMemory && (
+                            <button
+                              type="button"
+                              onClick={() => handlePinMemory(index, msg)}
+                              disabled={savingIndex === index || savedIndices.has(index)}
+                              className="chat-window-toolbar__btn"
+                              title="Save answer to Pinecone memory"
+                            >
+                              {savingIndex === index ? (
+                                <Loader2 size={12} className="animate-spin" />
+                              ) : savedIndices.has(index) ? (
+                                <BookmarkCheck size={12} />
+                              ) : (
+                                <BookmarkPlus size={12} />
+                              )}
+                              <span>{savedIndices.has(index) ? "Pinned" : "Pin"}</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(index, msg.content)}
+                            className="chat-window-toolbar__btn"
+                            title="Copy answer"
+                          >
+                            {copiedIndex === index ? <Check size={12} /> : <Copy size={12} />}
+                            <span>{copiedIndex === index ? "Copied" : "Copy"}</span>
+                          </button>
+                        </div>
                       )}
                     </div>
 
-                    {!msg.isStreaming && msg.content.trim() && (
-                      <div className="flex items-center gap-1.5">
-                        {isAuthenticated && onSaveToMemory && (
-                          <button
-                            type="button"
-                            onClick={() => handlePinMemory(index, msg)}
-                            disabled={savingIndex === index || savedIndices.has(index)}
-                            className="chat-window-toolbar__btn"
-                            title="Save finding to Pinecone memory"
-                          >
-                            {savingIndex === index ? (
-                              <Loader2 size={12} className="animate-spin" />
-                            ) : savedIndices.has(index) ? (
-                              <BookmarkCheck size={12} />
-                            ) : (
-                              <BookmarkPlus size={12} />
-                            )}
-                            <span>{savedIndices.has(index) ? "Pinned" : "Pin Memory"}</span>
-                          </button>
-                        )}
+                    {/* ChatGPT / Gemini-grade Markdown Response */}
+                    <div className="studio-message__body studio-markdown">
+                      <ReactMarkdown
+                        remarkPlugins={[remarkGfm]}
+                        components={{
+                          a: ({ href, children }) => (
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[var(--brand-accent-ink)] underline underline-offset-2 hover:opacity-85"
+                            >
+                              {children}
+                            </a>
+                          ),
+                          table: ({ children }) => (
+                            <div className="studio-markdown__table-wrap">
+                              <table>{children}</table>
+                            </div>
+                          ),
+                        }}
+                      >
+                        {msg.content}
+                      </ReactMarkdown>
+                      {msg.isStreaming && <span className="studio-message__cursor" />}
+                    </div>
+
+                    {/* Clean Collapsible Sources Drawer (ChatGPT / Perplexity style) */}
+                    {msg.sources && msg.sources.length > 0 && (
+                      <div className="mt-4 pt-3 border-t border-[var(--theme-border)]">
                         <button
                           type="button"
-                          onClick={() => handleCopy(index, msg.content)}
-                          className="chat-window-toolbar__btn"
-                          title="Copy answer"
+                          onClick={() => toggleSources(index)}
+                          className="inline-flex items-center gap-2 text-[11px] font-mono text-[var(--text-secondary)] hover:text-[var(--brand-accent-ink)] transition bg-transparent border-0 p-0"
                         >
-                          {copiedIndex === index ? <Check size={12} /> : <Copy size={12} />}
-                          <span>{copiedIndex === index ? "Copied" : "Copy"}</span>
+                          <FileText size={13} className="text-[var(--brand-accent-ink)]" />
+                          <span>
+                            {msg.sources.length} {msg.sources.length === 1 ? "Source" : "Sources"}
+                          </span>
+                          {sourcesOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                         </button>
+
+                        {!sourcesOpen ? (
+                          <div className="flex flex-wrap gap-1.5 mt-2">
+                            {msg.sources.map((src, sIdx) => (
+                              <button
+                                key={sIdx}
+                                type="button"
+                                onClick={() => toggleSources(index)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--theme-border)] bg-[var(--surface-muted)] hover:border-[var(--theme-border-strong)] text-[11px] text-[var(--text-secondary)] max-w-[240px] transition"
+                                title={src.title}
+                              >
+                                <span className="font-mono text-[10px] font-semibold text-[var(--brand-accent-ink)]">
+                                  {src.source_id}
+                                </span>
+                                <span className="truncate">{src.title}</span>
+                              </button>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 mt-3">
+                            {msg.sources.map((src, sIdx) => (
+                              <div
+                                key={sIdx}
+                                id={`source-${src.source_id}`}
+                                className="studio-source p-3 text-xs"
+                              >
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                  <div className="flex items-center gap-2">
+                                    <span className="studio-source__badge">{src.source_id}</span>
+                                    {src.provider && (
+                                      <span className="text-[10px] font-mono text-[var(--text-subtle)] uppercase">
+                                        {src.provider}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {src.url && !src.url.startsWith("pdf://") && (
+                                    <a
+                                      href={src.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      aria-label={`Open ${src.title}`}
+                                    >
+                                      <ExternalLink
+                                        size={12}
+                                        className="text-[var(--text-subtle)] hover:text-[var(--brand-accent-ink)] transition"
+                                      />
+                                    </a>
+                                  )}
+                                </div>
+                                <div className="text-[var(--text-primary)] font-medium truncate">
+                                  {src.title}
+                                </div>
+                                {src.snippet && (
+                                  <p className="text-[11px] text-[var(--text-secondary)] mt-1 line-clamp-2">
+                                    {cleanSnippetPreview(src.snippet)}
+                                  </p>
+                                )}
+                                {(src.authors || src.year || src.doi) && (
+                                  <p className="text-[10px] font-mono text-[var(--text-subtle)] mt-1.5">
+                                    {[src.authors, src.year, src.doi].filter(Boolean).join(" · ")}
+                                  </p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
-
-                  <div className="studio-message__body whitespace-pre-line">
-                    {msg.content}
-                    {msg.isStreaming && <span className="studio-message__cursor" />}
-                  </div>
-
-                  {msg.key_findings && msg.key_findings.length > 0 && (
-                    <div className="mt-4 pt-3.5 border-t border-[var(--theme-border)]">
-                      <span className="bracket-tag mb-2.5">key synthesis findings</span>
-                      <div className="space-y-2 mt-2">
-                        {msg.key_findings.map((finding, fIdx) => (
-                          <div
-                            key={fIdx}
-                            className="flex items-start gap-2.5 text-xs text-[var(--text-secondary)]"
-                          >
-                            <CheckCircle2
-                              size={13}
-                              className="text-[var(--brand-accent-ink)] shrink-0 mt-0.5"
-                            />
-                            <span>{finding}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {msg.sources && msg.sources.length > 0 && (
-                    <div className="mt-4 pt-3.5 border-t border-[var(--theme-border)]">
-                      <span className="bracket-tag mb-2.5">
-                        verified citations ({msg.sources.length})
-                      </span>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 mt-2">
-                        {msg.sources.map((src, sIdx) => (
-                          <div
-                            key={sIdx}
-                            id={`source-${src.source_id}`}
-                            className="studio-source p-3 text-xs"
-                          >
-                            <div className="flex items-center justify-between gap-2 mb-1.5">
-                              <div className="flex items-center gap-2">
-                                <span className="studio-source__badge">{src.source_id}</span>
-                                {src.provider && (
-                                  <span className="text-[10px] font-mono text-[var(--text-subtle)] uppercase">
-                                    {src.provider}
-                                  </span>
-                                )}
-                              </div>
-                              {src.url && !src.url.startsWith("pdf://") && (
-                                <a
-                                  href={src.url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  aria-label={`Open ${src.title}`}
-                                >
-                                  <ExternalLink
-                                    size={12}
-                                    className="text-[var(--text-subtle)] hover:text-[var(--brand-accent-ink)] transition"
-                                  />
-                                </a>
-                              )}
-                            </div>
-                            <div className="text-[var(--text-primary)] font-medium truncate">
-                              {src.title}
-                            </div>
-                            {src.snippet && (
-                              <p className="text-[11px] text-[var(--text-secondary)] mt-1 line-clamp-2">
-                                {src.snippet}
-                              </p>
-                            )}
-                            {(src.authors || src.year || src.doi) && (
-                              <p className="text-[10px] font-mono text-[var(--text-subtle)] mt-1.5">
-                                {[src.authors, src.year, src.doi].filter(Boolean).join(" · ")}
-                              </p>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </motion.div>
-          ))}
+                )}
+              </motion.div>
+            );
+          })}
         </AnimatePresence>
 
         {loading && (
@@ -346,10 +406,10 @@ export function ChatWindow({
           >
             <Loader2 size={14} className="animate-spin shrink-0" />
             <div>
-              <span>{thoughts.at(-1) || "Searching sources and preparing synthesis…"}</span>
+              <span>{thoughts.at(-1) || "Thinking…"}</span>
               {streamingSources.length > 0 && (
                 <span className="studio-progress__sources">
-                  {streamingSources.length} verified source(s) indexed
+                  {streamingSources.length} source(s) reviewed
                 </span>
               )}
             </div>
@@ -374,7 +434,7 @@ export function ChatWindow({
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && onSubmit()}
-            placeholder="Ask a follow-up question or compare evidence..."
+            placeholder="Ask a follow-up question..."
             aria-label="Ask a follow-up question"
             className="studio-composer__input w-full bg-transparent outline-none font-normal"
           />
@@ -426,7 +486,7 @@ export function ChatWindow({
           </div>
 
           <span className="text-[10px] font-mono text-[var(--text-subtle)]">
-            Enter to send · Citations verified
+            Enter to send · Multi-turn memory active
           </span>
         </div>
       </div>

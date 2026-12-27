@@ -15,10 +15,12 @@ from app.agent.nodes import (
     _build_deep_think_prompt,
     _decompose_query,
     assign_source_ids,
+    build_chat_history_messages,
     build_evidence_fallback,
     build_synthesis_prompt,
     deep_think_synthesize_node,
     get_cached_llm,
+    is_conversational_followup,
     planner_node,
     reflect_node,
     research_node,
@@ -131,6 +133,33 @@ async def _check_session_access(
     return chat
 
 
+async def _load_session_history(
+    session: AsyncSession,
+    session_id: str,
+    limit: int = 10,
+) -> list[dict[str, str]]:
+    """Fetch the most recent messages for a session to support ChatGPT-style multi-turn memory."""
+    if not session_id:
+        return []
+    try:
+        rows = (
+            await session.scalars(
+                select(ChatMessage)
+                .where(ChatMessage.session_id == session_id)
+                .order_by(ChatMessage.id.desc())
+                .limit(limit)
+            )
+        ).all()
+        return [
+            {"role": row.role, "content": row.content}
+            for row in reversed(rows)
+            if row.content
+        ]
+    except Exception:
+        logger.debug("Could not load chat history for session=%s", session_id, exc_info=True)
+        return []
+
+
 async def _check_pdf_session_access(
     session: AsyncSession,
     session_id: str,
@@ -224,17 +253,31 @@ async def create_research(
             session_id=session_id,
         )
 
-    # 2. Check if background prefetch has pre-fetched sources
-    prefetched_sources = get_fresh_prefetched_sources(raw_query)
+    # 2. Load recent conversation history for multi-turn context
+    chat_history = await _load_session_history(session, session_id)
 
-    # 3. Agent Research Execution
+    # 3. Check if background prefetch has pre-fetched sources (skip for follow-ups)
+    prefetched_sources = (
+        [] if is_conversational_followup(safe_raw_query, chat_history) else get_fresh_prefetched_sources(raw_query)
+    )
+
+    # 4. Agent Research Execution
     try:
-        result = await run_research(
-            clean_query,
-            session_id,
-            prefetched_sources,
-            reasoning_mode=reasoning_mode,
-        )
+        if chat_history:
+            result = await run_research(
+                safe_raw_query,
+                session_id,
+                prefetched_sources,
+                reasoning_mode=reasoning_mode,
+                chat_history=chat_history,
+            )
+        else:
+            result = await run_research(
+                clean_query,
+                session_id,
+                prefetched_sources,
+                reasoning_mode=reasoning_mode,
+            )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception:
@@ -514,25 +557,29 @@ async def stream_research(
     clean_query = normalize_query(safe_raw_query)
     sid = session_id.strip() or f"sess_{uuid4().hex[:12]}"
 
-    # Use a short-lived DB session strictly for pre-stream auth/access checks
+    # Use a short-lived DB session strictly for pre-stream auth/access checks & history load
     # so no PostgreSQL connection or ORM identity map is pinned during LLM streaming.
     from app.main import app as fastapi_app
 
     session_dep = fastapi_app.dependency_overrides.get(get_session, get_session)
     pre_gen = session_dep()
     pre_session: AsyncSession = await anext(pre_gen)
+    chat_history: list[dict[str, str]] = []
     try:
         current_user = await get_optional_user(token=token, session=pre_session)
         uid = current_user.id if current_user else None
         await _check_session_access(pre_session, sid, uid)
         await _check_pdf_session_access(pre_session, sid, current_user)
+        chat_history = await _load_session_history(pre_session, sid)
     finally:
         try:
             await anext(pre_gen)
         except StopAsyncIteration:
             pass
 
-    cache_key = get_preprocessed_cache_key(raw_query, sid, reasoning_mode)
+    # Avoid stale cache hits on conversational follow-ups that depend on prior turns
+    use_cache = not bool(chat_history)
+    cache_key = get_preprocessed_cache_key(safe_raw_query, sid, reasoning_mode)
 
     async def _persist_stream_exchange(
         final_answer: str,
@@ -575,7 +622,7 @@ async def stream_research(
             yield _sse_event("thought", "Checking knowledge cache...")
             await asyncio.sleep(0)
 
-            cached = get_cached_result(cache_key)
+            cached = get_cached_result(cache_key) if use_cache else None
             if cached:
                 yield _sse_event("thought", "Cache hit — streaming stored synthesis...")
                 await asyncio.sleep(0)
@@ -610,66 +657,79 @@ async def stream_research(
                 yield _sse_event("error", plan_state["error"])
                 return
 
-            mode_label = "Deep Think" if reasoning_mode == "deep_think" else "Standard"
-            yield _sse_event(
-                "thought",
-                f"Planning ({mode_label}) — retrieving session papers and web sources...",
-            )
+            followup_mode = is_conversational_followup(safe_raw_query, chat_history)
+            if followup_mode:
+                yield _sse_event("thought", "Thinking with conversation context...")
+            else:
+                mode_label = "Deep Think" if reasoning_mode == "deep_think" else "Standard"
+                yield _sse_event(
+                    "thought",
+                    f"Planning ({mode_label}) — retrieving session papers and web sources...",
+                )
             await asyncio.sleep(0)
 
-            try:
-                prefetched_sources = get_fresh_prefetched_sources(raw_query)
-                retrieval = await asyncio.to_thread(
-                    research_node,
-                    {
-                        "query": clean_query,
-                        "session_id": sid,
-                        "reasoning_mode": reasoning_mode,
-                        "prefetched_sources": prefetched_sources,
-                    },
-                )
-            except Exception:
-                logger.exception("Streaming retrieval failed for session=%s", sid)
-                yield _sse_event("error", "Unable to retrieve research sources. Please try again.")
-                return
+            sources: list = []
+            key_findings: list = []
+            if not followup_mode:
+                try:
+                    prefetched_sources = get_fresh_prefetched_sources(raw_query)
+                    retrieval = await asyncio.to_thread(
+                        research_node,
+                        {
+                            "query": safe_raw_query,
+                            "session_id": sid,
+                            "reasoning_mode": reasoning_mode,
+                            "prefetched_sources": prefetched_sources,
+                            "chat_history": chat_history,
+                        },
+                    )
+                except Exception:
+                    logger.exception("Streaming retrieval failed for session=%s", sid)
+                    yield _sse_event("error", "Unable to retrieve research sources. Please try again.")
+                    return
 
-            if retrieval.get("error"):
-                yield _sse_event("error", retrieval["error"])
-                return
+                if retrieval.get("error"):
+                    yield _sse_event("error", retrieval["error"])
+                    return
 
-            sources = assign_source_ids(retrieval.get("sources") or [])
-            sources, _ = sanitize_retrieved_sources(sources)
-            key_findings = retrieval.get("key_findings") or []
-            for src in sources:
-                yield _sse_event("source", json.dumps(src))
-                await asyncio.sleep(0)
+                sources = assign_source_ids(retrieval.get("sources") or [])
+                sources, _ = sanitize_retrieved_sources(sources)
+                key_findings = retrieval.get("key_findings") or []
+                for src in sources:
+                    yield _sse_event("source", json.dumps(src))
+                    await asyncio.sleep(0)
 
             conflicts: list[str] = []
             sub_questions: list[str] = []
-            if reasoning_mode == "deep_think":
-                sub_questions = _decompose_query(clean_query)
-                reflection = reflect_node({"query": clean_query, "sources": sources})
+            if reasoning_mode == "deep_think" and sources:
+                sub_questions = _decompose_query(safe_raw_query)
+                reflection = reflect_node({"query": safe_raw_query, "sources": sources})
                 conflicts = reflection.get("conflicts") or []
                 yield _sse_event(
                     "thought",
-                    f"Cross-checking {len(sources)} source(s) across {len(sub_questions)} sub-question(s)...",
+                    f"Synthesizing answer from {len(sources)} source(s)...",
                 )
                 await asyncio.sleep(0)
 
             answer_parts: list[str] = []
-            if sources and settings.GROQ_API_KEY:
+            history_messages = build_chat_history_messages(chat_history)
+            if settings.GROQ_API_KEY and (sources or followup_mode or chat_history):
                 model = get_cached_llm(streaming=True)
                 system_prompt = get_system_prompt(reasoning_mode)
                 try:
-                    if reasoning_mode == "deep_think":
+                    if sources and reasoning_mode == "deep_think":
                         prompt = _build_deep_think_prompt(
-                            clean_query, sub_questions, sources, conflicts
+                            safe_raw_query, sub_questions, sources, conflicts
                         )
                     else:
-                        prompt = build_synthesis_prompt(clean_query, sources)
+                        prompt = build_synthesis_prompt(safe_raw_query, sources)
 
                     async for chunk in model.astream(
-                        [SystemMessage(content=system_prompt), HumanMessage(content=prompt)]
+                        [
+                            SystemMessage(content=system_prompt),
+                            *history_messages,
+                            HumanMessage(content=prompt),
+                        ]
                     ):
                         token_text = chunk.content if isinstance(chunk.content, str) else ""
                         if token_text:
@@ -678,7 +738,11 @@ async def stream_research(
                             await asyncio.sleep(0)
                 except Exception as exc:
                     logger.exception("Streaming research synthesis failed")
-                    fallback = build_evidence_fallback(clean_query, sources, exc)
+                    fallback = (
+                        build_evidence_fallback(safe_raw_query, sources, exc)
+                        if sources
+                        else "I ran into a temporary issue generating a response. Please try again."
+                    )
                     if answer_parts:
                         answer_parts = [fallback]
                         yield _sse_event("replace", fallback)
@@ -696,11 +760,11 @@ async def stream_research(
                         yield _sse_event("replace", answer)
                         await asyncio.sleep(0)
 
-                    if output_guard.allowed:
+                    if output_guard.allowed and sources:
                         citation_error = validate_citations(answer, sources)
                         if citation_error:
                             logger.warning("SSE citation validation failed: %s", citation_error)
-                            answer = build_evidence_fallback(clean_query, sources)
+                            answer = build_evidence_fallback(safe_raw_query, sources)
                             yield _sse_event("replace", answer)
                             await asyncio.sleep(0)
             else:
@@ -712,10 +776,11 @@ async def stream_research(
                 synthesis = await asyncio.to_thread(
                     synth_fn,
                     {
-                        "query": clean_query,
+                        "query": safe_raw_query,
                         "sources": sources,
                         "key_findings": key_findings,
                         "conflicts": conflicts,
+                        "chat_history": chat_history,
                     },
                 )
                 answer = synthesis.get("answer") or ""
@@ -723,7 +788,7 @@ async def stream_research(
                     yield _sse_event("token", chunk)
                     await asyncio.sleep(0.015)
 
-            if answer:
+            if answer and use_cache:
                 set_cached_result(
                     cache_key,
                     {"answer": answer, "sources": sources, "key_findings": key_findings},

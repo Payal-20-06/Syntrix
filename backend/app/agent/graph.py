@@ -56,6 +56,7 @@ async def run_research(
     session_id: str | None = None,
     prefetched_sources: list[dict] | None = None,
     reasoning_mode: str = "standard",
+    chat_history: list[dict] | None = None,
 ) -> dict:
     if not query or not query.strip():
         raise ValueError("A research query is required.")
@@ -65,6 +66,7 @@ async def run_research(
         "reasoning_mode": reasoning_mode,
         "messages": [],
         "prefetched_sources": prefetched_sources or [],
+        "chat_history": chat_history or [],
     }
     if session_id:
         initial_state["session_id"] = session_id

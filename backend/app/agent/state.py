@@ -12,6 +12,7 @@ class ResearchState(TypedDict, total=False):
     query: str
     session_id: str | None
     reasoning_mode: str          # "standard" | "deep_think"
+    chat_history: list[dict]     # prior conversation turns [{"role": "user"|"assistant", "content": "..."}]
     prefetched_sources: list[dict]
     plan: Annotated[list[str], merge_lists]
     sub_questions: list[str]     # deep_think: decomposed sub-hypotheses

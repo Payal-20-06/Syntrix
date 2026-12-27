@@ -41,7 +41,7 @@ def get_cached_llm(streaming: bool = False) -> ChatOpenAI:
             "model": settings.GROQ_MODEL,
             "api_key": settings.GROQ_API_KEY,
             "base_url": "https://api.groq.com/openai/v1",
-            "temperature": 0.2,
+            "temperature": 0.4,
         }
         if streaming:
             kwargs["streaming"] = True
@@ -52,6 +52,82 @@ def get_cached_llm(streaming: bool = False) -> ChatOpenAI:
                 _llm_cache.clear()
             _llm_cache[cache_key] = instance
         return instance
+
+
+# ---------------------------------------------------------------------------
+# Smart Conversational & PDF Intent Helpers
+# ---------------------------------------------------------------------------
+
+_FOLLOWUP_STYLE_PATTERNS = re.compile(
+    r"\b(?:one[\s-]*line|1[\s-]*line|short(?:er)?|brief(?:ly)?|tldr|tl;dr|"
+    r"summarize(?:\s+(?:it|this|that|above))?|in\s+simple(?:\s+words|\s+terms)?|"
+    r"eli5|explain\s+(?:that|this|again|more|further|point|step)|"
+    r"rewrite|rephrase|simplify|translate|bullet\s+points?|"
+    r"give\s+me\s+(?:an?\s+)?(?:example|one[\s-]*line|short|brief|summary))\b",
+    re.IGNORECASE,
+)
+
+_GREETING_OR_SMALLTALK_PATTERN = re.compile(
+    r"^\s*(?:hi|hello|hey|good\s+(?:morning|afternoon|evening)|thanks|thank\s+you|ok|okay|bye|who\s+are\s+you|what\s+can\s+you\s+do)[!?. ]*$",
+    re.IGNORECASE,
+)
+
+_PDF_REFERENCE_PATTERN = re.compile(
+    r"\b(?:pdf|uploaded|document|doc|paper|file|letter|resume|report|this\s+page|above\s+file)\b",
+    re.IGNORECASE,
+)
+
+_EXPLICIT_WEB_SEARCH_PATTERN = re.compile(
+    r"\b(?:search\s+the\s+web|online|internet|latest\s+news|web\s+sources?|arxiv|compare\s+with\s+other)\b",
+    re.IGNORECASE,
+)
+
+
+def is_conversational_followup(query: str, chat_history: list[dict] | None) -> bool:
+    """Return True when the user is greeting or asking to reformat/elaborate prior turns without needing web search."""
+    q = (query or "").strip()
+    if not q:
+        return False
+    if _GREETING_OR_SMALLTALK_PATTERN.match(q):
+        return True
+    if chat_history and len(q.split()) <= 14 and _FOLLOWUP_STYLE_PATTERNS.search(q):
+        if not _EXPLICIT_WEB_SEARCH_PATTERN.search(q):
+            return True
+    return False
+
+
+def build_chat_history_messages(
+    chat_history: list[dict] | None,
+    max_turns: int = 8,
+    max_chars_per_msg: int = 1600,
+) -> list[HumanMessage | AIMessage]:
+    """Convert recent persisted chat turns into LangChain messages for multi-turn context."""
+    if not chat_history:
+        return []
+    messages: list[HumanMessage | AIMessage] = []
+    for item in chat_history[-max_turns:]:
+        role = str(item.get("role") or "").lower()
+        content = str(item.get("content") or "").strip()
+        if not content:
+            continue
+        if len(content) > max_chars_per_msg:
+            content = content[:max_chars_per_msg] + "…"
+        if role == "user":
+            messages.append(HumanMessage(content=content))
+        elif role == "assistant":
+            messages.append(AIMessage(content=content))
+    return messages
+
+
+def _clean_key_finding(snippet: str, max_len: int = 220) -> str:
+    """Strip raw HTML/markdown clutter from snippets so UI findings look clean."""
+    cleaned = re.sub(r"<[^>]+>", " ", snippet or "")
+    cleaned = re.sub(r"[#*`_]+", " ", cleaned)
+    cleaned = re.sub(r"\[\.{3}\]", "…", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if len(cleaned) > max_len:
+        cleaned = cleaned[: max_len - 1].rsplit(" ", 1)[0] + "…"
+    return cleaned
 
 
 def clear_llm_cache() -> None:
@@ -92,17 +168,24 @@ def assign_source_ids(sources: list[dict]) -> list[dict]:
 
 
 def build_synthesis_prompt(query: str, sources: list[dict]) -> str:
-    """Build a prompt that instructs the model to cite sources by their assigned IDs."""
+    """Build a natural, well-structured prompt that cites sources cleanly when provided."""
+    if not sources:
+        return (
+            f"{query}\n\n"
+            "Respond clearly, naturally, and concisely in clean Markdown, matching any format "
+            "or length requested by the user."
+        )
     context = "\n\n".join(
         f"[{source['source_id']}] {source['title']}: {source.get('snippet', '')}\n{source.get('url', '')}"
         for source in sources
     )
     return (
-        f"Answer this research question: {query}\n\n"
-        f"Use ONLY the following sources. Cite each claim with its bracket ID, e.g. [S1].\n"
-        f"Do NOT invent sources or facts not present below.\n\n"
+        f"User question: {query}\n\n"
+        f"Relevant sources (cite claims inline using exact bracket IDs like [S1]; "
+        f"Do NOT invent sources or citation IDs not listed below):\n\n"
         f"{context}\n\n"
-        "Write a concise evidence-based answer. Every factual claim must include at least one citation."
+        "Answer the user directly and naturally in clean Markdown. Follow any formatting or length "
+        "request (such as a one-line answer, summary, or bullet points) precisely."
     )
 
 
@@ -225,8 +308,15 @@ def research_node(state: ResearchState) -> dict:
     query = state["query"].strip()
     session_id = (state.get("session_id") or "").strip()
     reasoning_mode = state.get("reasoning_mode") or "standard"
+    chat_history = state.get("chat_history") or []
     sources: list[dict] = []
+    pdf_matches: list[dict] = []
 
+    # 1. Pure conversational follow-up / greeting -> skip noisy web search
+    if is_conversational_followup(query, chat_history) and not _PDF_REFERENCE_PATTERN.search(query):
+        return {"sources": [], "key_findings": []}
+
+    # 2. Retrieve session-scoped uploaded PDFs first
     if session_id:
         try:
             pdf_matches = search_uploaded_papers.invoke(
@@ -237,8 +327,17 @@ def research_node(state: ResearchState) -> dict:
         except Exception:
             logger.exception("Uploaded-paper retrieval failed for session %s", session_id)
 
+    # 3. If the user is specifically asking about their uploaded PDF and we found PDF chunks,
+    # do NOT pollute the context with unrelated web PDFs unless they explicitly ask for web search.
+    pdf_focused_query = bool(pdf_matches) and (
+        bool(_PDF_REFERENCE_PATTERN.search(query))
+        or bool(_FOLLOWUP_STYLE_PATTERNS.search(query))
+    ) and not bool(_EXPLICIT_WEB_SEARCH_PATTERN.search(query))
+
     valid_prefetched = _filter_valid_prefetched(state.get("prefetched_sources"))
-    if valid_prefetched:
+    if pdf_focused_query:
+        pass
+    elif valid_prefetched:
         sources.extend(valid_prefetched)
     else:
         queries_to_run = [query]
@@ -270,10 +369,12 @@ def research_node(state: ResearchState) -> dict:
     sources = assign_source_ids(_deduplicate_sources(sources))
     sources, _ = sanitize_retrieved_sources(sources)
     key_findings = [
-        source["snippet"].strip()
+        cleaned
         for source in sources
         if source.get("snippet")
-    ][:5]
+        for cleaned in (_clean_key_finding(source["snippet"]),)
+        if cleaned
+    ][:4]
     return {"sources": sources, "key_findings": key_findings}
 
 
@@ -286,7 +387,10 @@ def synthesize_node(state: ResearchState) -> dict:
 
     sources, _ = sanitize_retrieved_sources(state.get("sources", []))
     key_findings = state.get("key_findings", [])
-    if not sources:
+    chat_history = state.get("chat_history") or []
+    history_messages = build_chat_history_messages(chat_history)
+
+    if not sources and not settings.GROQ_API_KEY:
         answer = "I could not find any sources for this query."
     elif settings.GROQ_API_KEY:
         model = get_cached_llm(streaming=False)
@@ -294,20 +398,24 @@ def synthesize_node(state: ResearchState) -> dict:
         system_prompt = get_system_prompt("standard")
         try:
             response = model.invoke(
-                [SystemMessage(content=system_prompt), HumanMessage(content=prompt)]
+                [SystemMessage(content=system_prompt), *history_messages, HumanMessage(content=prompt)]
             )
             answer = str(response.content)
             output_check = check_output_rails(answer)
             answer = output_check.sanitized_text
             # Validate that every cited [Sx] ID exists in this response's sources
-            if output_check.allowed:
+            if output_check.allowed and sources:
                 citation_error = validate_citations(answer, sources)
                 if citation_error:
                     logger.warning("Citation validation failed — using evidence fallback. %s", citation_error)
                     answer = build_evidence_fallback(state["query"], sources)
         except Exception as exc:
             logger.exception("Research synthesis failed")
-            answer = build_evidence_fallback(state["query"], sources, exc)
+            answer = (
+                build_evidence_fallback(state["query"], sources, exc)
+                if sources
+                else "I ran into a temporary issue generating a response. Please try again."
+            )
     else:
         answer = "\n".join(
             ["Relevant findings:", *[f"- {finding}" for finding in key_findings]]
@@ -371,8 +479,9 @@ def deep_think_synthesize_node(state: ResearchState) -> dict:
     sources, _ = sanitize_retrieved_sources(state.get("sources") or [])
     key_findings = state.get("key_findings") or []
     conflicts = state.get("conflicts") or []
+    history_messages = build_chat_history_messages(state.get("chat_history") or [])
 
-    if not sources:
+    if not sources and not settings.GROQ_API_KEY:
         return {
             "answer": "I could not find any sources for this query.",
             "messages": [AIMessage(content="I could not find any sources for this query.")],
@@ -388,23 +497,31 @@ def deep_think_synthesize_node(state: ResearchState) -> dict:
         return {"answer": answer, "messages": [AIMessage(content=answer)]}
 
     model = get_cached_llm(streaming=False)
-    prompt = _build_deep_think_prompt(query, sub_questions, sources, conflicts)
+    prompt = (
+        _build_deep_think_prompt(query, sub_questions, sources, conflicts)
+        if sources
+        else build_synthesis_prompt(query, [])
+    )
     system_prompt = get_system_prompt("deep_think")
     try:
         response = model.invoke(
-            [SystemMessage(content=system_prompt), HumanMessage(content=prompt)]
+            [SystemMessage(content=system_prompt), *history_messages, HumanMessage(content=prompt)]
         )
         answer = str(response.content)
         output_check = check_output_rails(answer)
         answer = output_check.sanitized_text
-        if output_check.allowed:
+        if output_check.allowed and sources:
             citation_error = validate_citations(answer, sources)
             if citation_error:
                 logger.warning("deep_think_synthesize citation error: %s", citation_error)
                 answer = build_evidence_fallback(query, sources)
     except Exception as exc:
         logger.exception("deep_think synthesis failed")
-        answer = build_evidence_fallback(query, sources, exc)
+        answer = (
+            build_evidence_fallback(query, sources, exc)
+            if sources
+            else "I ran into a temporary issue generating a response. Please try again."
+        )
 
     return {"answer": answer, "messages": [AIMessage(content=answer)]}
 
@@ -427,25 +544,25 @@ def _build_deep_think_prompt(
     sources: list[dict],
     conflicts: list[str],
 ) -> str:
-    """Build the deep-think synthesis prompt with sub-questions and conflict notes."""
+    """Build a clean, conversational deep-think prompt without robotic boilerplate."""
     context = "\n\n".join(
         f"[{s['source_id']}] {s['title']}: {s.get('snippet', '')}\n{s.get('url', '')}"
         for s in sources
     )
-    sub_q_block = "\n".join(f"  - {q}" for q in sub_questions)
-    conflict_block = (
-        "\n".join(f"  - {c}" for c in conflicts)
-        if conflicts
-        else "  None detected."
+    parts = [f"User question: {query}"]
+    if len(sub_questions) > 1:
+        sub_q_block = "\n".join(f"- {q}" for q in sub_questions)
+        parts.append(f"Aspects to cover:\n{sub_q_block}")
+    if conflicts:
+        conflict_block = "\n".join(f"- {c}" for c in conflicts[:4])
+        parts.append(f"Note any real differences across sources if relevant:\n{conflict_block}")
+    parts.append(
+        f"Sources (cite factual claims inline with exact bracket IDs like [S1]; "
+        f"Do NOT invent sources or citation IDs):\n\n{context}"
     )
-    return (
-        f"Research question: {query}\n\n"
-        f"Sub-questions to address:\n{sub_q_block}\n\n"
-        f"Potential conflicts in the evidence:\n{conflict_block}\n\n"
-        f"Sources (cite every claim with its bracket ID, e.g. [S1]):\n{context}\n\n"
-        "Write a structured, evidence-based answer that:\n"
-        "1. Addresses each sub-question.\n"
-        "2. Acknowledges any conflicting evidence.\n"
-        "3. Cites every factual claim.\n"
-        "Do NOT invent sources or facts not present above."
+    parts.append(
+        "Write a clear, natural, well-structured answer in clean Markdown (just like ChatGPT/Gemini). "
+        "Match the user's requested style/length directly (e.g., if they asked for a one-line answer or "
+        "simple explanation, keep it concise and direct)."
     )
+    return "\n\n".join(parts)

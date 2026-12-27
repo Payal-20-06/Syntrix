@@ -497,6 +497,19 @@ def _pinecone_query(
                     "query": cleaned,
                 }
             ],
+            "include_fields": [
+                "title",
+                "chunk_text",
+                "filename",
+                "page_number",
+                "chunk_index",
+                "session_id",
+                "record_type",
+                "user_id",
+                "source_url",
+                "tags_csv",
+                "created_at",
+            ],
         }
         if metadata_filter:
             search_kwargs["filter"] = metadata_filter
