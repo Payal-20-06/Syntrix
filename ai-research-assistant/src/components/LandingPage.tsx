@@ -3,28 +3,17 @@
 import { useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import {
+  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
-  BookOpen,
   Bot,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
+  ChevronRight,
   Database,
-  FileText,
-  Files,
-  Layers,
-  Search,
+  Play,
   ShieldCheck,
   Sparkles,
-  Upload,
 } from "lucide-react";
 import { ThemeToggle, type ThemeMode } from "./ThemeToggle";
-import { Cover } from "./ui/cover";
-import { EncryptedText } from "./ui/encrypted-text";
-import { InfiniteMovingCards } from "./ui/infinite-moving-cards";
-import { NavbarMenu } from "./ui/navbar-menu";
-import { ObsidianBackdrop } from "./ui/obsidian-backdrop";
 
 interface LandingPageProps {
   theme: ThemeMode;
@@ -39,131 +28,74 @@ export function LandingPage({
   onOpenApp,
   onOpenAuth,
 }: LandingPageProps) {
-  const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const [heroPrompt, setHeroPrompt] = useState("");
-  const [activePillar, setActivePillar] = useState<"synthesis" | "rag" | "guardrails">("synthesis");
   const reduceMotion = useReducedMotion() === true;
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [activeQuote, setActiveQuote] = useState(0);
+  const [quickQuery, setQuickQuery] = useState("");
 
-  const pillars = [
-    { id: "synthesis" as const, label: "Deep Synthesis", tag: "deep_think" },
-    { id: "rag" as const, label: "Pinecone Memory", tag: "vector_rag" },
-    { id: "guardrails" as const, label: "NeMo Guardrails", tag: "verified_ai" },
-  ];
-
-  const features = [
+  const domainSlides = [
     {
-      title: "Cross-Source Synthesis",
-      desc: "Unify arXiv preprints, web literature, and your private PDFs into one cited research brief.",
-      badge: "[academic + web]",
-      icon: Search,
+      title: "Academic Literature",
+      subtitle: "Synthesize arXiv preprints & web papers with verified [S1] citations.",
+      image: "/images/research-bot-card.jpg",
+      prompt: "Summarize recent advances in agentic RAG architectures.",
     },
     {
-      title: "Pinecone Cloud Memory",
-      desc: "Store session PDFs and long-term semantic research notes in serverless Pinecone vector memory.",
-      badge: "[vector memory]",
-      icon: Database,
+      title: "Private PDF Intelligence",
+      subtitle: "Upload contracts, papers, or reports and interrogate every page securely.",
+      image: "/images/bot-scholar.jpg",
+      prompt: "How does session-scoped PDF RAG work in Syntrix?",
     },
     {
-      title: "NeMo Security Guardrails",
-      desc: "Input, retrieval, and output rails block prompt injection, verify citations, and scrub sensitive leaks.",
-      badge: "[nemo rails]",
-      icon: ShieldCheck,
+      title: "Enterprise Memory",
+      subtitle: "Store durable semantic insights in serverless Pinecone vector memory.",
+      image: "/images/ai-bubbles-3d.jpg",
+      prompt: "Compare Pinecone serverless vector search vs traditional keyword search.",
     },
   ];
 
-  const steps = [
+  const testimonials = [
     {
-      number: "01",
-      title: "Frame the Question",
-      desc: "Start with a hypothesis, literature gap, or claim. Input guardrails validate intent immediately.",
+      quote:
+        "Syntrix completely changed how our lab reviews papers. I upload a 30-page PDF, ask follow-up questions in plain English, and get clean cited summaries in seconds.",
+      author: "Aarav S.",
+      role: "ML Research Engineer",
     },
     {
-      number: "02",
-      title: "Retrieve & Sanitize",
-      desc: "Search arXiv, web sources, and uploaded PDFs while neutralizing indirect prompt injections.",
+      quote:
+        "Having multi-turn ChatGPT-style clarity paired with live arXiv search, Pinecone memory, and NeMo guardrails saves me hours of tab-switching every single week.",
+      author: "Maya K.",
+      role: "AI Product Lead",
     },
     {
-      number: "03",
-      title: "Cross-Validate Claims",
-      desc: "Deep Think decomposes sub-questions and highlights conflicting evidence across sources.",
-    },
-    {
-      number: "04",
-      title: "Cite, Save & Export",
-      desc: "Inspect live-streamed [S1] citations, pin findings to Pinecone memory, or export Markdown/PDF.",
+      quote:
+        "The Deep Think workflow surfaces conflicting claims across sources automatically and exports clean Markdown and PDF briefs ready for team reviews.",
+      author: "Daniel R.",
+      role: "Systems Architect",
     },
   ];
 
-  const useCases = [
-    {
-      title: "Literature Mapping",
-      desc: "Survey an emerging ML or systems topic and identify seminal papers worth reading next.",
-      icon: BookOpen,
-    },
-    {
-      title: "Paper Interrogation",
-      desc: "Upload a PDF into a private session and query exact equations, findings, and limitations.",
-      icon: FileText,
-    },
-    {
-      title: "Evidence Comparison",
-      desc: "Contrast competing methods and flag contradictions across independent studies.",
-      icon: Layers,
-    },
-    {
-      title: "Persistent Memory",
-      desc: "Pin key takeaways into your Pinecone memory bank and revisit full session histories.",
-      icon: Files,
-    },
-  ];
-
-  const workflowHighlights = [
-    {
-      quote: "Every factual claim carries a verified [Sx] citation traced directly to retrieved snippets.",
-      name: "Grounded Synthesis",
-      title: "Zero hallucinated sources",
-    },
-    {
-      quote: "Serverless Pinecone vector storage scales PDF RAG and semantic memory across cloud replicas.",
-      name: "Pinecone Cloud RAG",
-      title: "Stateless deployment",
-    },
-    {
-      quote: "NeMo Guardrails protect against prompt injection and indirect attacks inside uploaded documents.",
-      name: "Hardened Security",
-      title: "Input + Retrieval + Output rails",
-    },
-  ];
-
-  const faqs = [
-    {
-      q: "How is Syntrix different from a general chat assistant?",
-      a: "Syntrix is built around verifiable research sessions: questions, uploaded papers, retrieved sources, Pinecone memory notes, and citation-checked synthesis stay linked together.",
-    },
-    {
-      q: "Can I use my own PDF papers securely?",
-      a: "Yes. Sign in, upload a PDF into a research session, and ask questions scoped strictly to your account. Retrieval guardrails automatically strip untrusted instructions embedded in documents.",
-    },
-    {
-      q: "What does Deep Think mode do?",
-      a: "Deep Think decomposes your query into focused sub-questions, retrieves multi-angle literature, checks for conflicting claims, and streams a structured synthesis with bracket citations.",
-    },
-    {
-      q: "Can I save findings or export reports?",
-      a: "Yes. Save high-value findings straight into Pinecone memory from the chat window, or export any conversation as clean Markdown or a print-ready PDF report.",
-    },
-  ];
-
-  const handleHeroLaunch = (e: React.FormEvent) => {
+  const handleQuickLaunch = (e: React.FormEvent) => {
     e.preventDefault();
-    onOpenApp(heroPrompt.trim() || undefined);
+    onOpenApp(quickQuery.trim() || undefined);
   };
 
-  return (
-    <div className="landing-page" data-theme={theme}>
-      <ObsidianBackdrop variant="landing" />
+  const nextSlide = () => setActiveSlide((prev) => (prev + 1) % domainSlides.length);
+  const prevSlide = () =>
+    setActiveSlide((prev) => (prev - 1 + domainSlides.length) % domainSlides.length);
 
-      <header className="landing-nav">
+  const visibleQuotes = [
+    testimonials[activeQuote % testimonials.length],
+    testimonials[(activeQuote + 1) % testimonials.length],
+  ];
+
+  const currentDomain = domainSlides[activeSlide];
+  const secondaryDomain = domainSlides[(activeSlide + 1) % domainSlides.length];
+
+  return (
+    <div className="crimson-landing" data-theme={theme}>
+      {/* ===================== TOP FLOATING NAVBAR ===================== */}
+      <header className="crimson-nav">
         <button
           type="button"
           className="landing-brand"
@@ -178,13 +110,26 @@ export function LandingPage({
           </span>
         </button>
 
-        <NavbarMenu />
+        <nav className="crimson-nav__pill" aria-label="Main navigation">
+          <a href="#home" className="crimson-nav__link crimson-nav__link--active">
+            Home
+          </a>
+          <a href="#why-it-matters" className="crimson-nav__link">
+            Why It Matters
+          </a>
+          <a href="#features" className="crimson-nav__link">
+            Features
+          </a>
+          <a href="#industries" className="crimson-nav__link">
+            Research Domains
+          </a>
+        </nav>
 
-        <div className="landing-nav__actions">
+        <div className="flex items-center gap-2.5">
           <ThemeToggle theme={theme} onToggle={onThemeToggle} />
           <button
             type="button"
-            className="landing-button landing-button--text"
+            className="landing-button landing-button--text hidden sm:inline-flex"
             onClick={() => onOpenAuth("login")}
           >
             Log in
@@ -194,465 +139,486 @@ export function LandingPage({
             className="landing-button landing-button--primary"
             onClick={() => onOpenAuth("signup")}
           >
-            Launch Studio <ArrowUpRight size={15} />
+            Launch Studio
           </button>
         </div>
       </header>
 
       <main>
-        <section className="landing-hero">
-          <motion.div
-            className="landing-pill-strip"
-            initial={reduceMotion ? false : { opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
+        {/* ===================== HERO SECTION (AutoRelay Red Glow + 3D Bot) ===================== */}
+        <section id="home" className="crimson-hero">
+          <motion.h1
+            className="crimson-hero__wordmark"
+            initial={reduceMotion ? false : { opacity: 0, y: -18, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
           >
-            {pillars.map((pillar) => (
-              <button
-                key={pillar.id}
-                type="button"
-                onClick={() => setActivePillar(pillar.id)}
-                className={`landing-category-pill ${
-                  activePillar === pillar.id ? "landing-category-pill--active" : ""
-                }`}
-              >
-                <span>{pillar.label}</span>
-              </button>
-            ))}
-          </motion.div>
+            SYNTRIX
+          </motion.h1>
 
-          <div className="landing-hero__inner">
+          <div className="crimson-hero__grid">
             <motion.div
-              className="landing-hero__copy"
+              className="crimson-hero__left"
               initial={reduceMotion ? false : { opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.65, delay: 0.1 }}
             >
-              <div className="landing-eyebrow">
-                <Sparkles size={13} />
-                <span>Next.js Research Studio · Guarded RAG</span>
-              </div>
-
-              <h1 className="landing-hero__title">
-                Research without <span>blind spots.</span>
-              </h1>
-
-              <p className="landing-copy landing-hero__description">
-                Unify academic literature, uploaded PDFs, and Pinecone semantic memory in an
-                obsidian workspace engineered for verifiable, citation-grounded answers.
+              <h2 className="crimson-hero__headline">
+                Research Smarter in Minutes — With Verified AI Memory
+              </h2>
+              <p className="crimson-hero__sub">
+                Automate literature synthesis, interrogate uploaded PDFs, and verify every claim
+                24/7 with our multi-turn LangGraph research studio powered by Pinecone &amp; NeMo
+                Guardrails.
               </p>
 
-              {/* Frosted glass launch bar inspired by Reference 2 */}
-              <div className="landing-glass-launch">
-                <div className="flex items-center justify-between mb-3 px-1">
-                  <span className="bracket-tag">instant studio launch</span>
-                  <span className="text-[10px] font-mono text-[var(--brand-accent-ink)]">
-                    {activePillar === "synthesis"
-                      ? "Deep Think ready"
-                      : activePillar === "rag"
-                        ? "Pinecone Vector RAG"
-                        : "NeMo Guardrails Active"}
-                  </span>
-                </div>
-                <form className="landing-glass-launch__form" onSubmit={handleHeroLaunch}>
-                  <Search size={15} className="text-[var(--brand-accent-ink)] shrink-0" />
-                  <input
-                    type="text"
-                    value={heroPrompt}
-                    onChange={(e) => setHeroPrompt(e.target.value)}
-                    placeholder="Ask a research question to open the studio..."
-                    aria-label="Research question"
-                  />
-                  <button
-                    type="submit"
-                    className="landing-button landing-button--primary shrink-0"
-                  >
-                    Explore <ArrowRight size={14} />
-                  </button>
-                </form>
-              </div>
-
-              <div className="landing-hero__actions">
+              <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
-                  className="landing-button landing-button--amber landing-button--large"
-                  onClick={() => onOpenAuth("signup")}
+                  onClick={() => onOpenApp()}
+                  className="landing-button landing-button--primary landing-button--large"
                 >
-                  Create workspace <ArrowRight size={16} />
+                  Get Started <ArrowRight size={15} />
                 </button>
-                <a
+                <button
+                  type="button"
+                  onClick={() => onOpenAuth("signup")}
                   className="landing-button landing-button--secondary landing-button--large"
-                  href="#workflow"
                 >
-                  See architecture
-                </a>
+                  Create Free Account
+                </button>
               </div>
 
-              <div className="landing-hero__promise">
-                <span>
-                  <CheckCircle2 size={14} /> Verified [S1] citations
+              <div className="crimson-hero__trust">
+                <div>
+                  <strong className="block text-lg font-semibold text-[var(--text-primary)]">
+                    100%
+                  </strong>
+                  <span className="text-[11px] text-[var(--text-subtle)]">
+                    Citation-Verified RAG
+                  </span>
+                </div>
+                <span className="text-xs font-mono text-[var(--text-secondary)]">
+                  · Groq LLM
                 </span>
-                <span>
-                  <CheckCircle2 size={14} /> NeMo prompt-injection defense
+                <span className="text-xs font-mono text-[var(--text-secondary)]">
+                  · Pinecone Memory
                 </span>
-                <span>
-                  <CheckCircle2 size={14} /> Pinecone memory ready
+                <span className="text-xs font-mono text-[var(--text-secondary)]">
+                  · NeMo Guardrails
                 </span>
               </div>
             </motion.div>
 
-            {/* Right Editorial Glass Pipeline Visual */}
             <motion.div
-              className="landing-visual"
-              aria-label="Illustration of the Syntrix research workflow"
-              initial={reduceMotion ? false : { opacity: 0, y: 28, scale: 0.97 }}
+              className="crimson-hero__stage"
+              initial={reduceMotion ? false : { opacity: 0, y: 28, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ duration: 0.75, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.75, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
             >
-              <div className="landing-visual__halo" />
               <motion.div
-                className="landing-visual__orbit landing-visual__orbit--one"
-                animate={reduceMotion ? undefined : { rotate: 360 }}
-                transition={{ duration: 54, repeat: Infinity, ease: "linear" }}
-              />
-              <motion.div
-                className="landing-visual__orbit landing-visual__orbit--two"
-                animate={reduceMotion ? undefined : { rotate: -360 }}
-                transition={{ duration: 64, repeat: Infinity, ease: "linear" }}
-              />
-
-              <div className="landing-visual__card">
-                <div className="landing-visual__topbar">
-                  <div className="landing-visual__dots">
-                    <i />
-                    <i />
-                    <i />
-                  </div>
-                  <span className="bracket-tag">syntrix pipeline</span>
-                  <ShieldCheck size={15} className="text-emerald-400" />
-                </div>
-
-                <div className="landing-visual__question landing-visual__reticle">
-                  <span className="landing-visual__icon">
-                    <Search size={16} />
-                  </span>
-                  <span>
-                    <small>GUARDED INPUT RAIL</small>
-                    <strong>
-                      <EncryptedText
-                        text="Compare agentic RAG vs hybrid retrieval"
-                        revealDelayMs={24}
-                      />
-                    </strong>
-                  </span>
-                </div>
-
-                <div className="landing-visual__connector">
-                  <i />
-                </div>
-
-                <div className="landing-visual__sources">
-                  <div>
-                    <span className="landing-visual__icon">
-                      <BookOpen size={15} />
-                    </span>
-                    <span>
-                      <small>RETRIEVE</small>
-                      <strong>arXiv + Tavily</strong>
-                    </span>
-                  </div>
-                  <div>
-                    <span className="landing-visual__icon">
-                      <Upload size={15} />
-                    </span>
-                    <span>
-                      <small>PINECONE RAG</small>
-                      <strong>Session PDFs</strong>
-                    </span>
-                  </div>
-                </div>
-
-                <div className="landing-visual__connector">
-                  <i />
-                </div>
-
-                <div className="landing-visual__answer">
-                  <span className="landing-visual__icon">
-                    <FileText size={16} />
-                  </span>
-                  <span>
-                    <small>VERIFIED SYNTHESIS</small>
-                    <strong>Citation-checked output</strong>
-                  </span>
-                  <span className="landing-visual__citation">[S1]</span>
-                </div>
-              </div>
-
-              <motion.div
-                className="landing-visual__float landing-visual__float--top"
+                className="crimson-hero__floating-chat"
                 animate={reduceMotion ? undefined : { y: [0, -7, 0] }}
-                transition={{ duration: 5.5, repeat: Infinity, ease: "easeInOut" }}
+                transition={{ duration: 4.8, repeat: Infinity, ease: "easeInOut" }}
               >
-                <span className="landing-visual__float-icon">
-                  <ShieldCheck size={15} />
-                </span>
-                <span>
-                  <strong>NeMo Guardrails</strong>
-                  <small>Injection & leak defense</small>
-                </span>
+                <img src="/images/research-bot-card.jpg" alt="Syntrix assistant preview" />
+                <div>
+                  <span className="block text-[10px] font-mono text-[#ff6b57]">
+                    SYNTRIX AGENT
+                  </span>
+                  <span className="text-xs text-[var(--text-primary)] font-medium">
+                    Hello! Ask me about any topic or uploaded PDF.
+                  </span>
+                </div>
               </motion.div>
 
-              <motion.div
-                className="landing-visual__float landing-visual__float--bottom"
-                animate={reduceMotion ? undefined : { y: [0, 7, 0] }}
-                transition={{ duration: 6.5, delay: 0.4, repeat: Infinity, ease: "easeInOut" }}
-              >
-                <span className="landing-visual__float-icon">
-                  <Database size={15} />
-                </span>
-                <span>
-                  <strong>Pinecone Memory</strong>
-                  <small>Serverless vector recall</small>
-                </span>
-              </motion.div>
+              <div className="crimson-hero__bot-frame">
+                <img
+                  src="/images/hero-bot.jpg"
+                  alt="Syntrix 3D crimson AI research mascot"
+                />
+              </div>
             </motion.div>
           </div>
         </section>
 
-        <section className="landing-proofline" aria-label="Research workflow highlights">
-          <InfiniteMovingCards
-            items={workflowHighlights}
-            className="landing-proofline__scroller"
-            speed="slow"
-          />
-        </section>
-
-        <section id="features" className="landing-section">
-          <motion.div
-            className="landing-section__heading"
-            initial={reduceMotion ? false : { opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 0.5 }}
-          >
-            <span className="bracket-tag">precision research stack</span>
-            <h2>
-              Less tab chaos. <em>More verified signal.</em>
+        {/* ===================== PROBLEM / WHY IT MATTERS SECTION ===================== */}
+        <section id="why-it-matters" className="crimson-section">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <h2 className="crimson-section__title max-w-2xl">
+              Are You Still Reading <span>Dozens of Papers and Tabs Over and Over?</span>
             </h2>
-            <p className="landing-copy">
-              Every query passes through structured retrieval, security guardrails, and
-              source-linked synthesis.
-            </p>
-          </motion.div>
+            <button
+              type="button"
+              onClick={() => onOpenApp()}
+              className="landing-button landing-button--secondary"
+            >
+              Get Started <ArrowRight size={14} />
+            </button>
+          </div>
 
-          <div className="landing-feature-grid">
-            {features.map((feature, idx) => {
-              const Icon = feature.icon;
-              return (
-                <motion.article
-                  className="landing-feature-card"
-                  key={feature.title}
-                  initial={reduceMotion ? false : { opacity: 0, y: 24 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{ duration: 0.48, delay: idx * 0.08 }}
-                >
-                  <div className="landing-feature-card__icon">
-                    <Icon size={20} />
-                  </div>
-                  <span className="landing-feature-card__badge">{feature.badge}</span>
-                  <h3>{feature.title}</h3>
-                  <p>{feature.desc}</p>
-                  <ArrowUpRight className="landing-feature-card__arrow" size={17} />
-                </motion.article>
-              );
-            })}
+          <div className="crimson-problem-grid">
+            <motion.div
+              className="crimson-image-card aspect-square"
+              initial={reduceMotion ? false : { opacity: 0, x: -20 }}
+              whileInView={{ opacity: 1, x: 0 }}
+              viewport={{ once: true, amount: 0.25 }}
+              transition={{ duration: 0.55 }}
+            >
+              <img
+                src="/images/research-bot-card.jpg"
+                alt="3D crimson AI research droid"
+              />
+            </motion.div>
+
+            <motion.div
+              initial={reduceMotion ? false : { opacity: 0, x: 20 }}
+              whileInView={{ opacity: 1, x: 0 }}
+              viewport={{ once: true, amount: 0.25 }}
+              transition={{ duration: 0.55 }}
+            >
+              <p className="text-lg md:text-2xl font-medium leading-relaxed text-[var(--text-primary)] max-w-xl">
+                Research teams drown in scattered PDFs, unverified AI hallucinations, and lost
+                context. Manual literature synthesis isn&apos;t scalable — It&apos;s Time For
+                Syntrix AI.
+              </p>
+              <button
+                type="button"
+                onClick={() => onOpenApp()}
+                className="mt-5 inline-flex items-center gap-2 text-xs font-mono text-[var(--brand-accent-ink)] hover:underline bg-transparent border-0 p-0"
+              >
+                <span>Launch Live Studio</span>
+                <ArrowUpRight size={14} />
+              </button>
+            </motion.div>
+          </div>
+
+          <div className="crimson-stats-row">
+            <div className="flex flex-wrap gap-10">
+              <div>
+                <div className="crimson-stat-value">4-Layer</div>
+                <p className="text-xs text-[var(--text-subtle)] mt-2">
+                  NeMo Input, Retrieval &amp; Output Guardrails
+                </p>
+              </div>
+              <div>
+                <div className="crimson-stat-value">20 MB</div>
+                <p className="text-xs text-[var(--text-subtle)] mt-2">
+                  Instant PDF Indexing to Pinecone Memory
+                </p>
+              </div>
+              <div>
+                <div className="crimson-stat-value">100%</div>
+                <p className="text-xs text-[var(--text-subtle)] mt-2">
+                  Multi-Turn Context &amp; Citation Checks
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onOpenApp("Give me an overview of multi-agent RAG systems.")}
+                className="group flex flex-col items-center gap-2 bg-transparent border-0 p-0"
+              >
+                <div className="w-24 h-24 rounded-2xl overflow-hidden border border-[var(--theme-border-strong)]">
+                  <img
+                    src="/images/bot-scholar.jpg"
+                    alt="Scholar bot tour"
+                    className="w-full h-full object-cover group-hover:scale-105 transition"
+                  />
+                </div>
+                <span className="text-[11px] px-3 py-1 rounded-full border border-[var(--theme-border)] text-[var(--text-secondary)] group-hover:text-[var(--brand-accent-ink)]">
+                  Try Deep Think →
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onOpenApp()}
+                className="group flex flex-col items-center gap-2 bg-transparent border-0 p-0"
+              >
+                <div className="w-24 h-24 rounded-2xl overflow-hidden border border-[var(--theme-border-strong)]">
+                  <img
+                    src="/images/ai-bubbles-3d.jpg"
+                    alt="Interactive chat tour"
+                    className="w-full h-full object-cover group-hover:scale-105 transition"
+                  />
+                </div>
+                <span className="text-[11px] px-3 py-1 rounded-full border border-[var(--theme-border)] text-[var(--text-secondary)] group-hover:text-[var(--brand-accent-ink)]">
+                  Open Chat →
+                </span>
+              </button>
+            </div>
           </div>
         </section>
 
-        {/* Reference 1 Slide 3 inspired 01-04 Editorial Grid */}
-        <section id="workflow" className="landing-section landing-workflow">
-          <motion.div
-            className="landing-section__heading"
-            initial={reduceMotion ? false : { opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 0.5 }}
-          >
-            <span className="bracket-tag">zero guesswork pipeline</span>
-            <h2>
-              Research without <em>accidents.</em>
-            </h2>
-          </motion.div>
+        {/* ===================== WHAT MAKES US DIFFERENT (3-Card Spotlight) ===================== */}
+        <section id="features" className="crimson-section">
+          <h2 className="crimson-section__title max-w-md">
+            What Makes Syntrix Research Studio Different?
+          </h2>
 
-          <div className="landing-step-grid">
-            {steps.map((step, idx) => (
-              <motion.article
-                className="landing-step-card"
-                key={step.number}
-                initial={reduceMotion ? false : { opacity: 0, y: 18 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.2 }}
-                transition={{ duration: 0.45, delay: idx * 0.07 }}
+          <div className="crimson-diff-grid">
+            <motion.article
+              className="crimson-diff-card"
+              initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.45 }}
+            >
+              <div className="w-10 h-10 rounded-xl bg-[var(--brand-accent-soft)] border border-[var(--theme-border-strong)] grid place-items-center text-[var(--brand-accent-ink)]">
+                <Database size={18} />
+              </div>
+              <div className="mt-8">
+                <h3 className="text-lg font-semibold text-[var(--text-primary)] mb-2">
+                  Pinecone Cloud Memory
+                </h3>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  Persist PDF embeddings and pinned findings in serverless Pinecone memory with
+                  per-user isolation.
+                </p>
+              </div>
+            </motion.article>
+
+            {/* Center Glowing Crimson Feature Card (matching AutoRelay screenshot) */}
+            <motion.article
+              className="crimson-diff-card crimson-diff-card--featured"
+              initial={reduceMotion ? false : { opacity: 0, y: 24, scale: 0.97 }}
+              whileInView={{ opacity: 1, y: 0, scale: 1 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.5, delay: 0.08 }}
+            >
+              <div className="w-full h-44 rounded-2xl overflow-hidden border border-white/20 mb-5">
+                <img
+                  src="/images/ai-bubbles-3d.jpg"
+                  alt="AI powered smart replies 3D visual"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div>
+                <h3 className="text-xl font-semibold mb-2">
+                  ChatGPT-Grade Cited Synthesis
+                </h3>
+                <p className="text-xs text-white/85 leading-relaxed">
+                  Natural multi-turn Markdown responses powered by Groq LLM, live arXiv + Tavily
+                  search, and verified [S1] citations.
+                </p>
+              </div>
+            </motion.article>
+
+            <motion.article
+              className="crimson-diff-card"
+              initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.45, delay: 0.14 }}
+            >
+              <div className="w-10 h-10 rounded-xl bg-[var(--brand-accent-soft)] border border-[var(--theme-border-strong)] grid place-items-center text-[var(--brand-accent-ink)]">
+                <ShieldCheck size={18} />
+              </div>
+              <div className="mt-8">
+                <h3 className="text-lg font-semibold text-[var(--text-primary)] mb-2">
+                  NeMo Guardrails Security
+                </h3>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  Built-in prompt-injection blocking, indirect PDF attack sanitization, and
+                  automatic secret redaction.
+                </p>
+              </div>
+            </motion.article>
+          </div>
+        </section>
+
+        {/* ===================== FUTURE OF AI ASSISTANT CAROUSEL ===================== */}
+        <section id="industries" className="crimson-section">
+          <div className="crimson-carousel-wrap">
+            <div>
+              <h2 className="crimson-section__title">
+                AI Research Agent: The Future of Discovery
+              </h2>
+              <p className="text-sm text-[var(--text-secondary)] leading-relaxed mt-4 mb-6">
+                AI research assistants are no longer optional — they&apos;re essential. From
+                reading dense technical PDFs to comparing competing academic studies, Syntrix acts
+                as your tireless research partner.
+              </p>
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={prevSlide}
+                  aria-label="Previous research domain"
+                  className="w-10 h-10 rounded-full border border-[var(--theme-border)] bg-[var(--surface-glass)] grid place-items-center text-[var(--text-primary)] hover:border-[var(--theme-border-strong)] transition"
+                >
+                  <ArrowLeft size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={nextSlide}
+                  aria-label="Next research domain"
+                  className="w-10 h-10 rounded-full border border-[var(--theme-border-strong)] bg-[var(--brand-accent-soft)] grid place-items-center text-[var(--brand-accent-ink)] hover:bg-[var(--brand-accent)] hover:text-white transition"
+                >
+                  <ArrowRight size={16} />
+                </button>
+                <span className="text-xs font-mono text-[var(--text-subtle)] ml-2">
+                  0{activeSlide + 1} / 0{domainSlides.length}
+                </span>
+              </div>
+            </div>
+
+            <div className="crimson-carousel-cards">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={currentDomain.title}
+                  onClick={() => onOpenApp(currentDomain.prompt)}
+                  className="crimson-carousel-card"
+                  initial={reduceMotion ? false : { opacity: 0, x: 18 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -18 }}
+                  transition={{ duration: 0.3 }}
+                >
+                  <img src={currentDomain.image} alt={currentDomain.title} />
+                  <div className="crimson-carousel-card__caption">
+                    <h3 className="text-lg font-semibold mb-1">{currentDomain.title}</h3>
+                    <p className="text-xs text-white/80">{currentDomain.subtitle}</p>
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+
+              <div
+                onClick={nextSlide}
+                className="crimson-carousel-card opacity-80 hover:opacity-100 transition"
               >
-                <div className="landing-step-card__head">
-                  <h3>{step.title}</h3>
-                  <span className="landing-step-card__number">{step.number}</span>
+                <img src={secondaryDomain.image} alt={secondaryDomain.title} />
+                <div className="crimson-carousel-card__caption">
+                  <span className="text-[10px] font-mono text-[#ff6b57] uppercase">Next</span>
+                  <h4 className="text-sm font-semibold">{secondaryDomain.title}</h4>
                 </div>
-                <p>{step.desc}</p>
-              </motion.article>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ===================== TESTIMONIALS ===================== */}
+        <section className="crimson-section">
+          <div className="crimson-testimonial-grid">
+            <div className="flex flex-col justify-between">
+              <div>
+                <h2 className="crimson-section__title">
+                  What Researchers Are Saying.
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)] mt-3 leading-relaxed">
+                  Built for students, ML engineers, and analysts who care about verified citations.
+                </p>
+              </div>
+              <div className="flex items-center gap-2.5 mt-6">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveQuote((prev) => (prev - 1 + testimonials.length) % testimonials.length)
+                  }
+                  aria-label="Previous testimonial"
+                  className="w-9 h-9 rounded-full border border-[var(--theme-border)] grid place-items-center text-[var(--text-secondary)] hover:border-[var(--theme-border-strong)]"
+                >
+                  <ArrowLeft size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveQuote((prev) => (prev + 1) % testimonials.length)}
+                  aria-label="Next testimonial"
+                  className="w-9 h-9 rounded-full border border-[var(--theme-border-strong)] bg-[var(--brand-accent-soft)] grid place-items-center text-[var(--brand-accent-ink)]"
+                >
+                  <ArrowRight size={14} />
+                </button>
+              </div>
+            </div>
+
+            {visibleQuotes.map((item) => (
+              <article key={item.author} className="crimson-quote-card">
+                <div>
+                  <span className="block text-4xl font-serif leading-none text-[var(--brand-accent)] mb-3">
+                    &ldquo;
+                  </span>
+                  <p className="text-sm text-[var(--text-primary)] leading-relaxed">
+                    {item.quote}
+                  </p>
+                </div>
+                <div>
+                  <strong className="block text-sm text-[var(--text-primary)]">
+                    {item.author}
+                  </strong>
+                  <span className="text-[11px] text-[var(--text-subtle)]">{item.role}</span>
+                </div>
+              </article>
             ))}
           </div>
+        </section>
 
+        {/* ===================== CINEMATIC WORKSPACE VIDEO/DEMO BANNER ===================== */}
+        <section className="crimson-section pt-4">
           <motion.div
-            className="landing-workflow-note"
-            initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+            className="crimson-video-banner"
+            initial={reduceMotion ? false : { opacity: 0, y: 24 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.3 }}
-            transition={{ duration: 0.5 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.6 }}
           >
-            <span className="landing-workflow-note__mark">
-              <Sparkles size={19} />
-            </span>
-            <div>
-              <strong>
-                Stay{" "}
-                <Cover
-                  containerClassName="landing-workflow-cover"
-                  className="landing-workflow-cover__text"
-                >
-                  anchored to the source material.
-                </Cover>
-              </strong>
-              <p>
-                Inspect live thought traces, retrieved citations, and uploaded PDF passages side by
-                side inside the customized chat studio.
-              </p>
-            </div>
+            <img
+              src="/images/robot-workspace.jpg"
+              alt="Syntrix AI research robot working at futuristic dual-monitor workstation"
+            />
             <button
               type="button"
-              className="landing-button landing-button--primary"
               onClick={() => onOpenApp()}
+              aria-label="Open interactive Syntrix studio"
+              className="crimson-video-banner__play"
             >
-              Open studio <ArrowUpRight size={15} />
+              <Play size={28} fill="currentColor" className="ml-1" />
             </button>
           </motion.div>
         </section>
 
-        <section id="use-cases" className="landing-section">
-          <div className="landing-section__heading landing-section__heading--row">
+        {/* ===================== INSTANT LAUNCH + OUTLINED GIANT CTA ===================== */}
+        <section className="crimson-section pb-8">
+          <div className="crimson-contact-banner">
             <div>
-              <span className="bracket-tag">built for depth</span>
-              <h2>One studio for every stage of investigation.</h2>
+              <h2 className="crimson-section__title">Have a research question?</h2>
+              <p className="text-xs text-[var(--text-secondary)] mt-2">
+                Type any question below to launch straight into the Syntrix Research Studio.
+              </p>
             </div>
-            <p className="landing-copy">
-              Start broad with web + arXiv retrieval, upload a paper, or save durable notes to
-              Pinecone memory.
-            </p>
+
+            <form
+              onSubmit={handleQuickLaunch}
+              className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 p-2 rounded-full border border-[var(--theme-border-strong)] bg-[var(--surface-glass)]"
+            >
+              <Sparkles size={15} className="text-[var(--brand-accent-ink)] ml-3 shrink-0" />
+              <input
+                type="text"
+                value={quickQuery}
+                onChange={(e) => setQuickQuery(e.target.value)}
+                placeholder="Ask anything or upload a PDF inside the studio..."
+                aria-label="Research question"
+                className="flex-1 min-w-0 bg-transparent border-0 outline-none text-sm text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] px-2"
+              />
+              <button
+                type="submit"
+                className="landing-button landing-button--amber shrink-0"
+              >
+                Get Started <ChevronRight size={15} />
+              </button>
+            </form>
           </div>
-          <div className="landing-usecase-grid">
-            {useCases.map((useCase, index) => {
-              const Icon = useCase.icon;
-              return (
-                <motion.article
-                  className="landing-usecase-card"
-                  key={useCase.title}
-                  initial={reduceMotion ? false : { opacity: 0, y: 18 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{ duration: 0.45, delay: index * 0.06 }}
-                >
-                  <span className="landing-usecase-card__index">0{index + 1}</span>
-                  <span className="landing-usecase-card__icon">
-                    <Icon size={18} />
-                  </span>
-                  <h3>{useCase.title}</h3>
-                  <p>{useCase.desc}</p>
-                </motion.article>
-              );
-            })}
+
+          <div className="crimson-outlined-cta" aria-hidden="true">
+            START RESEARCHING
           </div>
         </section>
-
-        <section id="faq" className="landing-section landing-faq">
-          <div className="landing-section__heading">
-            <span className="bracket-tag">faq</span>
-            <h2>Clear answers before you start.</h2>
-          </div>
-          <div className="landing-faq__list">
-            {faqs.map((faq, index) => {
-              const isOpen = openFaq === index;
-              return (
-                <article className="landing-faq__item" key={faq.q}>
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    aria-controls={`landing-faq-answer-${index}`}
-                    onClick={() => setOpenFaq((curr) => (curr === index ? null : index))}
-                  >
-                    <span>{faq.q}</span>
-                    {isOpen ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
-                  </button>
-                  <AnimatePresence initial={false}>
-                    {isOpen && (
-                      <motion.p
-                        id={`landing-faq-answer-${index}`}
-                        className="landing-copy"
-                        initial={reduceMotion ? false : { opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: "auto" }}
-                        exit={{ opacity: 0, height: 0 }}
-                        transition={{ duration: 0.22 }}
-                      >
-                        {faq.a}
-                      </motion.p>
-                    )}
-                  </AnimatePresence>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-
-        <motion.section
-          className="landing-final-cta"
-          initial={reduceMotion ? false : { opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.25 }}
-          transition={{ duration: 0.55 }}
-        >
-          <div className="landing-final-cta__glow" />
-          <span className="bracket-tag">ready for your next paper</span>
-          <h2>Research with clarity, not twenty open tabs.</h2>
-          <p className="landing-copy">
-            Open the Obsidian-Amber studio, bring your PDFs, and verify every claim with live
-            citations.
-          </p>
-          <div className="landing-final-cta__actions">
-            <button
-              type="button"
-              className="landing-button landing-button--primary landing-button--large"
-              onClick={() => onOpenAuth("signup")}
-            >
-              Get started <ArrowRight size={16} />
-            </button>
-            <button
-              type="button"
-              className="landing-button landing-button--secondary landing-button--large"
-              onClick={() => onOpenApp()}
-            >
-              Open studio
-            </button>
-          </div>
-        </motion.section>
-
-        {/* Signature giant outlined watermark from Reference 2 */}
-        <div className="landing-watermark" aria-hidden="true">
-          <span>Syntrix</span>
-        </div>
       </main>
 
+      {/* ===================== FOOTER ===================== */}
       <footer className="landing-footer">
-        <a className="landing-brand" href="#" aria-label="Syntrix home">
+        <a className="landing-brand" href="#home" aria-label="Syntrix home">
           <span className="landing-brand__mark">
             <Bot size={15} />
           </span>
@@ -660,8 +626,8 @@ export function LandingPage({
             SYNTR<span className="landing-brand__accent">IX</span>
           </span>
         </a>
-        <p>Obsidian AI research workspace · Next.js · Pinecone Memory · NeMo Guardrails</p>
-        <span className="landing-footer__copyright">© 2026 Syntrix</span>
+        <p>Next.js · FastAPI · LangGraph · Pinecone Memory · NeMo Guardrails</p>
+        <span className="landing-footer__copyright">© 2026 Syntrix. All rights reserved.</span>
       </footer>
     </div>
   );
