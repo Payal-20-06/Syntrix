@@ -4,7 +4,7 @@
 
 **An autonomous AI research workspace that searches, reads, compares, remembers, and cites.**
 
-[![Open Syntrix](https://img.shields.io/badge/OPEN_SYNTRIX-LIVE_DEMO-c89b64?style=for-the-badge&logo=railway&logoColor=white)](https://researchstudiosyntrix.up.railway.app/)
+
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](backend/)
 [![Next.js](https://img.shields.io/badge/Next.js_15-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)](ai-research-assistant/)
 [![CI](https://github.com/Payal-20-06/Syntrix/actions/workflows/ci.yml/badge.svg)](https://github.com/Payal-20-06/Syntrix/actions/workflows/ci.yml)
@@ -335,7 +335,7 @@ The repository CI runs both suites on every push and pull request.
 3. Make the change and run the relevant frontend or backend checks.
 4. Open a pull request with screenshots or reproduction steps for UI changes.
 
-Bug reports and feature requests are welcome through [GitHub Issues](https://github.com/Payal-20-06/Syntrix/issues).
+Bug reports and feature requests are welcome through [GitHub Issues]
 
 ---
 
