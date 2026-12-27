@@ -8,20 +8,16 @@ import {
   ArrowUp,
   BookmarkCheck,
   BookmarkPlus,
-  Bot,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
-  Download,
   ExternalLink,
   FileText,
   Loader2,
-  Printer,
-  ShieldCheck,
-  Sparkles,
+  Plus,
+  RotateCcw,
   Square,
-  Upload,
 } from "lucide-react";
 import type { ResearchResponse } from "../api";
 
@@ -48,10 +44,7 @@ interface ChatWindowProps {
   uploadingFile: boolean;
   uploadError: string | null;
   onTriggerUpload: () => void;
-  canExportReport: boolean;
   exportError: string | null;
-  onExportMarkdown: () => void;
-  onExportPdf: () => void;
   isAuthenticated: boolean;
   onSaveToMemory?: (msg: ChatWindowMessage) => Promise<void>;
 }
@@ -66,8 +59,11 @@ function cleanSnippetPreview(text?: string): string {
 }
 
 /**
- * Theme-aware Obsidian-Amber ChatWindow with ChatGPT/Gemini-style Markdown rendering
- * (headings, tables, lists, code blocks, clean collapsible citations) and Framer Motion transitions.
+ * Pure ChatGPT-style monochrome dark/light conversational chat window:
+ * - Centered 760px reading column on #000000 canvas
+ * - Borderless ChatGPT Markdown tables with hairline dividers & #242424 inline code pills
+ * - Minimal monochrome icon action strip below each response (Copy, Regenerate, Pin, Sources)
+ * - Sleek single-row / auto-growing bottom pill composer (+, Ask Syntrix, Auto/Deep Think, Send)
  */
 export function ChatWindow({
   messages,
@@ -83,19 +79,19 @@ export function ChatWindow({
   uploadingFile,
   uploadError,
   onTriggerUpload,
-  canExportReport,
   exportError,
-  onExportMarkdown,
-  onExportPdf,
   isAuthenticated,
   onSaveToMemory,
 }: ChatWindowProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const reduceMotion = useReducedMotion() === true;
+
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [savingIndex, setSavingIndex] = useState<number | null>(null);
   const [savedIndices, setSavedIndices] = useState<Set<number>>(() => new Set());
   const [openSourcesIndices, setOpenSourcesIndices] = useState<Set<number>>(() => new Set());
+  const [showThinking, setShowThinking] = useState(false);
   const [memoryNotice, setMemoryNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -105,13 +101,20 @@ export function ChatWindow({
     });
   }, [messages, thoughts, loading, reduceMotion]);
 
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [query]);
+
   const handleCopy = async (index: number, content: string) => {
     try {
       await navigator.clipboard.writeText(content);
       setCopiedIndex(index);
       window.setTimeout(() => setCopiedIndex((curr) => (curr === index ? null : curr)), 1800);
     } catch {
-      /* ignore clipboard failure */
+      /* ignore clipboard errors */
     }
   };
 
@@ -127,6 +130,16 @@ export function ChatWindow({
     });
   };
 
+  const handleRegenerate = (assistantIndex: number) => {
+    if (loading) return;
+    for (let i = assistantIndex - 1; i >= 0; i -= 1) {
+      if (messages[i]?.role === "user" && messages[i].content.trim()) {
+        onSubmit(messages[i].content);
+        return;
+      }
+    }
+  };
+
   const handlePinMemory = async (index: number, msg: ChatWindowMessage) => {
     if (!onSaveToMemory || savingIndex === index) return;
     setSavingIndex(index);
@@ -134,8 +147,8 @@ export function ChatWindow({
     try {
       await onSaveToMemory(msg);
       setSavedIndices((prev) => new Set(prev).add(index));
-      setMemoryNotice("Saved synthesis to Pinecone semantic memory.");
-      window.setTimeout(() => setMemoryNotice(null), 3200);
+      setMemoryNotice("Saved to Pinecone memory.");
+      window.setTimeout(() => setMemoryNotice(null), 3000);
     } catch (err) {
       setMemoryNotice(
         err instanceof Error ? err.message : "Could not save to memory right now.",
@@ -145,349 +158,306 @@ export function ChatWindow({
     }
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!loading && query.trim()) {
+        onSubmit();
+      }
+    }
+  };
+
   return (
-    <div className="w-full flex-1 min-h-0 flex flex-col">
-      {/* Themed Chat Window Toolbar */}
-      <motion.div
-        className="chat-window-toolbar shrink-0"
-        initial={reduceMotion ? false : { opacity: 0, y: -8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.28 }}
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="bracket-tag">research thread</span>
-          <span className="hidden sm:inline-flex items-center gap-1 text-[10.5px] font-mono text-[var(--accent-emerald)]">
-            <ShieldCheck size={12} />
-            NeMo Guarded
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onExportMarkdown}
-            disabled={!canExportReport}
-            aria-label="Download report as Markdown"
-            title="Download report as Markdown"
-            className="chat-window-toolbar__btn"
-          >
-            <Download size={13} />
-            <span>Markdown</span>
-          </button>
-          <button
-            type="button"
-            onClick={onExportPdf}
-            disabled={!canExportReport}
-            aria-label="Print or save report as PDF"
-            title="Print or save report as PDF"
-            className="chat-window-toolbar__btn"
-          >
-            <Printer size={13} />
-            <span>Save PDF</span>
-          </button>
-        </div>
-      </motion.div>
-
+    <div className="cgpt-chat-shell">
       {exportError && (
-        <p className="studio-inline-error mb-2 text-xs" role="alert">
+        <p className="text-center text-xs text-rose-400 px-4 py-1" role="alert">
           {exportError}
         </p>
       )}
       {memoryNotice && (
-        <p className="text-[11px] font-mono text-[var(--brand-accent-ink)] mb-2 px-1" role="status">
+        <p className="text-center text-xs text-[var(--cgpt-text-secondary)] px-4 py-1" role="status">
           {memoryNotice}
         </p>
       )}
 
-      {/* Animated Message Stream */}
-      <div className="chat-window-stream">
-        <AnimatePresence initial={false}>
-          {messages.map((msg, index) => {
-            const sourcesOpen = openSourcesIndices.has(index);
-            return (
-              <motion.div
-                key={`${msg.role}-${index}`}
-                initial={reduceMotion ? false : { opacity: 0, y: 12, scale: 0.99 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                className={`studio-message flex flex-col ${
-                  msg.role === "user" ? "items-end" : "items-start"
-                }`}
-              >
-                {msg.role === "user" ? (
-                  <div className="studio-message__user px-4 py-3 text-xs md:text-sm">
-                    {msg.content}
-                  </div>
-                ) : msg.isError ? (
-                  <div className="studio-message__error max-w-[96%] w-full p-5 text-xs md:text-sm text-rose-300 shadow-lg">
-                    <div className="flex items-center gap-2 mb-2 text-rose-400 font-medium text-xs">
-                      <Bot size={15} />
-                      <span>Request Blocked / Failed</span>
+      {/* Centered Scrollable Conversation */}
+      <div className="cgpt-chat-scroll">
+        <div className="cgpt-chat-column">
+          <AnimatePresence initial={false}>
+            {messages.map((msg, index) => {
+              const sourcesOpen = openSourcesIndices.has(index);
+              return (
+                <motion.div
+                  key={`${msg.role}-${index}`}
+                  initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  {msg.role === "user" ? (
+                    <div className="cgpt-user-turn">
+                      <div className="cgpt-user-bubble">{msg.content}</div>
                     </div>
-                    <p className="mb-3 leading-relaxed">{msg.content}</p>
-                    <button
-                      type="button"
-                      onClick={() => onSubmit()}
-                      disabled={loading || !query.trim()}
-                      className="chat-window-toolbar__btn"
-                    >
-                      Retry
-                    </button>
-                  </div>
-                ) : (
-                  <div className="studio-message__assistant max-w-[96%] w-full p-5 text-xs md:text-sm">
-                    <div className="studio-message__assistant-head">
-                      <div className="studio-message__agent-badge">
-                        <span className="w-6 h-6 rounded-full bg-[var(--brand-accent-soft)] border border-[var(--theme-border-strong)] inline-flex items-center justify-center">
-                          <Bot size={13} />
-                        </span>
-                        <span>Syntrix</span>
-                        {msg.isStreaming && (
-                          <span className="text-[10px] font-mono text-[var(--text-subtle)]">
-                            generating…
+                  ) : msg.isError ? (
+                    <div className="rounded-xl border border-rose-500/30 bg-rose-950/20 px-4 py-3 text-sm text-rose-300">
+                      <p className="mb-2.5">{msg.content}</p>
+                      <button
+                        type="button"
+                        onClick={() => handleRegenerate(index)}
+                        disabled={loading}
+                        className="cgpt-action-icon !text-rose-200 border border-rose-500/30"
+                      >
+                        <RotateCcw size={13} />
+                        <span>Try again</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="cgpt-assistant-turn">
+                      {/* Live Thinking Status while streaming */}
+                      {msg.isStreaming && (thoughts.length > 0 || streamingSources.length > 0) && (
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => setShowThinking((prev) => !prev)}
+                            className="cgpt-thinking-pill"
+                          >
+                            <Loader2 size={12} className="animate-spin" />
+                            <span>{thoughts.at(-1) || "Thinking…"}</span>
+                            {streamingSources.length > 0 && (
+                              <span className="text-[var(--cgpt-text-muted)]">
+                                · {streamingSources.length} source{streamingSources.length === 1 ? "" : "s"}
+                              </span>
+                            )}
+                            {thoughts.length > 1 &&
+                              (showThinking ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
+                          </button>
+                          {showThinking && thoughts.length > 1 && (
+                            <div className="mb-3 pl-3 border-l border-[var(--cgpt-border)] space-y-1 text-xs text-[var(--cgpt-text-muted)]">
+                              {thoughts.map((t, i) => (
+                                <div key={i}>{t}</div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Crisp Borderless ChatGPT Markdown Prose & Tables */}
+                      <div className="cgpt-markdown">
+                        {msg.content ? (
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm]}
+                            components={{
+                              a: ({ href, children }) => (
+                                <a href={href} target="_blank" rel="noopener noreferrer">
+                                  {children}
+                                </a>
+                              ),
+                              table: ({ children }) => (
+                                <div className="cgpt-table-wrap">
+                                  <table>{children}</table>
+                                </div>
+                              ),
+                            }}
+                          >
+                            {msg.content}
+                          </ReactMarkdown>
+                        ) : msg.isStreaming ? (
+                          <span className="inline-flex items-center gap-2 text-sm text-[var(--cgpt-text-muted)]">
+                            <Loader2 size={14} className="animate-spin" />
+                            <span>Thinking…</span>
                           </span>
-                        )}
+                        ) : null}
+                        {msg.isStreaming && msg.content && <span className="cgpt-cursor" />}
                       </div>
 
+                      {/* Minimal Monochrome ChatGPT Action Row */}
                       {!msg.isStreaming && msg.content.trim() && (
-                        <div className="flex items-center gap-1.5">
+                        <div className="cgpt-action-strip">
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(index, msg.content)}
+                            className="cgpt-action-icon"
+                            title="Copy"
+                            aria-label="Copy response"
+                          >
+                            {copiedIndex === index ? <Check size={14} /> : <Copy size={14} />}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleRegenerate(index)}
+                            disabled={loading}
+                            className="cgpt-action-icon"
+                            title="Regenerate"
+                            aria-label="Regenerate response"
+                          >
+                            <RotateCcw size={14} />
+                          </button>
+
                           {isAuthenticated && onSaveToMemory && (
                             <button
                               type="button"
                               onClick={() => handlePinMemory(index, msg)}
                               disabled={savingIndex === index || savedIndices.has(index)}
-                              className="chat-window-toolbar__btn"
-                              title="Save answer to Pinecone memory"
+                              className="cgpt-action-icon"
+                              title={savedIndices.has(index) ? "Pinned to memory" : "Pin to Pinecone memory"}
+                              aria-label="Pin to memory"
                             >
                               {savingIndex === index ? (
-                                <Loader2 size={12} className="animate-spin" />
+                                <Loader2 size={14} className="animate-spin" />
                               ) : savedIndices.has(index) ? (
-                                <BookmarkCheck size={12} />
+                                <BookmarkCheck size={14} />
                               ) : (
-                                <BookmarkPlus size={12} />
+                                <BookmarkPlus size={14} />
                               )}
-                              <span>{savedIndices.has(index) ? "Pinned" : "Pin"}</span>
                             </button>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(index, msg.content)}
-                            className="chat-window-toolbar__btn"
-                            title="Copy answer"
-                          >
-                            {copiedIndex === index ? <Check size={12} /> : <Copy size={12} />}
-                            <span>{copiedIndex === index ? "Copied" : "Copy"}</span>
-                          </button>
+
+                          {msg.sources && msg.sources.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => toggleSources(index)}
+                              className={`cgpt-action-icon ${sourcesOpen ? "is-active" : ""}`}
+                              title="Toggle citations"
+                            >
+                              <FileText size={13} />
+                              <span>
+                                {msg.sources.length}{" "}
+                                {msg.sources.length === 1 ? "source" : "sources"}
+                              </span>
+                            </button>
+                          )}
                         </div>
                       )}
-                    </div>
 
-                    {/* ChatGPT / Gemini-grade Markdown Response */}
-                    <div className="studio-message__body studio-markdown">
-                      <ReactMarkdown
-                        remarkPlugins={[remarkGfm]}
-                        components={{
-                          a: ({ href, children }) => (
-                            <a
-                              href={href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-[var(--brand-accent-ink)] underline underline-offset-2 hover:opacity-85"
-                            >
-                              {children}
-                            </a>
-                          ),
-                          table: ({ children }) => (
-                            <div className="studio-markdown__table-wrap">
-                              <table>{children}</table>
-                            </div>
-                          ),
-                        }}
-                      >
-                        {msg.content}
-                      </ReactMarkdown>
-                      {msg.isStreaming && <span className="studio-message__cursor" />}
-                    </div>
-
-                    {/* Clean Collapsible Sources Drawer (ChatGPT / Perplexity style) */}
-                    {msg.sources && msg.sources.length > 0 && (
-                      <div className="mt-4 pt-3 border-t border-[var(--theme-border)]">
-                        <button
-                          type="button"
-                          onClick={() => toggleSources(index)}
-                          className="inline-flex items-center gap-2 text-[11px] font-mono text-[var(--text-secondary)] hover:text-[var(--brand-accent-ink)] transition bg-transparent border-0 p-0"
-                        >
-                          <FileText size={13} className="text-[var(--brand-accent-ink)]" />
-                          <span>
-                            {msg.sources.length} {msg.sources.length === 1 ? "Source" : "Sources"}
-                          </span>
-                          {sourcesOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                        </button>
-
-                        {!sourcesOpen ? (
-                          <div className="flex flex-wrap gap-1.5 mt-2">
-                            {msg.sources.map((src, sIdx) => (
-                              <button
-                                key={sIdx}
-                                type="button"
-                                onClick={() => toggleSources(index)}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--theme-border)] bg-[var(--surface-muted)] hover:border-[var(--theme-border-strong)] text-[11px] text-[var(--text-secondary)] max-w-[240px] transition"
-                                title={src.title}
-                              >
-                                <span className="font-mono text-[10px] font-semibold text-[var(--brand-accent-ink)]">
-                                  {src.source_id}
-                                </span>
-                                <span className="truncate">{src.title}</span>
-                              </button>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 mt-3">
-                            {msg.sources.map((src, sIdx) => (
-                              <div
-                                key={sIdx}
-                                id={`source-${src.source_id}`}
-                                className="studio-source p-3 text-xs"
-                              >
-                                <div className="flex items-center justify-between gap-2 mb-1.5">
-                                  <div className="flex items-center gap-2">
-                                    <span className="studio-source__badge">{src.source_id}</span>
-                                    {src.provider && (
-                                      <span className="text-[10px] font-mono text-[var(--text-subtle)] uppercase">
-                                        {src.provider}
-                                      </span>
+                      {/* Collapsible Sources Panel */}
+                      <AnimatePresence initial={false}>
+                        {sourcesOpen && msg.sources && msg.sources.length > 0 && (
+                          <motion.div
+                            initial={reduceMotion ? false : { opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: "auto" }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.18 }}
+                            className="overflow-hidden"
+                          >
+                            <div className="cgpt-sources-grid">
+                              {msg.sources.map((src, sIdx) => (
+                                <div
+                                  key={sIdx}
+                                  id={`source-${src.source_id}`}
+                                  className="cgpt-source-card"
+                                >
+                                  <div className="flex items-center justify-between gap-2 mb-1">
+                                    <div className="flex items-center gap-2">
+                                      <span className="cgpt-source-badge">{src.source_id}</span>
+                                      {src.provider && (
+                                        <span className="text-[10px] font-mono uppercase text-[var(--cgpt-text-muted)]">
+                                          {src.provider}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {src.url && !src.url.startsWith("pdf://") && (
+                                      <a
+                                        href={src.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        aria-label={`Open ${src.title}`}
+                                        className="text-[var(--cgpt-text-muted)] hover:text-[var(--cgpt-text)]"
+                                      >
+                                        <ExternalLink size={12} />
+                                      </a>
                                     )}
                                   </div>
-                                  {src.url && !src.url.startsWith("pdf://") && (
-                                    <a
-                                      href={src.url}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      aria-label={`Open ${src.title}`}
-                                    >
-                                      <ExternalLink
-                                        size={12}
-                                        className="text-[var(--text-subtle)] hover:text-[var(--brand-accent-ink)] transition"
-                                      />
-                                    </a>
+                                  <div className="text-xs font-medium text-[var(--cgpt-text)] truncate">
+                                    {src.title}
+                                  </div>
+                                  {src.snippet && (
+                                    <p className="text-[11px] text-[var(--cgpt-text-secondary)] mt-1 line-clamp-2">
+                                      {cleanSnippetPreview(src.snippet)}
+                                    </p>
                                   )}
                                 </div>
-                                <div className="text-[var(--text-primary)] font-medium truncate">
-                                  {src.title}
-                                </div>
-                                {src.snippet && (
-                                  <p className="text-[11px] text-[var(--text-secondary)] mt-1 line-clamp-2">
-                                    {cleanSnippetPreview(src.snippet)}
-                                  </p>
-                                )}
-                                {(src.authors || src.year || src.doi) && (
-                                  <p className="text-[10px] font-mono text-[var(--text-subtle)] mt-1.5">
-                                    {[src.authors, src.year, src.doi].filter(Boolean).join(" · ")}
-                                  </p>
-                                )}
-                              </div>
-                            ))}
-                          </div>
+                              ))}
+                            </div>
+                          </motion.div>
                         )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </motion.div>
-            );
-          })}
-        </AnimatePresence>
-
-        {loading && (
-          <motion.div
-            initial={reduceMotion ? false : { opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="studio-progress text-xs mb-3"
-          >
-            <Loader2 size={14} className="animate-spin shrink-0" />
-            <div>
-              <span>{thoughts.at(-1) || "Thinking…"}</span>
-              {streamingSources.length > 0 && (
-                <span className="studio-progress__sources">
-                  {streamingSources.length} source(s) reviewed
-                </span>
-              )}
-            </div>
-          </motion.div>
-        )}
-
-        <div ref={bottomRef} />
+                      </AnimatePresence>
+                    </div>
+                  )}
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
+          <div ref={bottomRef} className="h-4" />
+        </div>
       </div>
 
-      {/* Compact Follow-up Composer */}
-      <div className="studio-composer studio-composer--compact w-full mt-3 p-3.5 text-left shrink-0">
+      {/* Exact Single-Pill ChatGPT Bottom Composer */}
+      <div className="cgpt-composer-dock">
         {uploadError && (
-          <p className="studio-inline-error mb-2.5" role="alert">
+          <p className="text-xs text-rose-400 mb-2 px-3" role="alert">
             {uploadError}
           </p>
         )}
-        <div className="flex items-center gap-3">
-          <Sparkles size={15} className="text-[var(--brand-accent-ink)] shrink-0" />
-          <input
-            type="text"
+
+        <div className="cgpt-composer-pill">
+          <button
+            type="button"
+            onClick={onTriggerUpload}
+            disabled={uploadingFile}
+            className="cgpt-composer-plus"
+            title={uploadingFile ? "Uploading PDF…" : "Attach PDF paper"}
+            aria-label="Attach PDF paper"
+          >
+            {uploadingFile ? (
+              <Loader2 size={17} className="animate-spin" />
+            ) : (
+              <Plus size={19} />
+            )}
+          </button>
+
+          <textarea
+            ref={textareaRef}
+            rows={1}
             maxLength={2000}
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && onSubmit()}
-            placeholder="Ask a follow-up question..."
-            aria-label="Ask a follow-up question"
-            className="studio-composer__input w-full bg-transparent outline-none font-normal"
+            onKeyDown={handleKeyDown}
+            placeholder="Ask Syntrix"
+            aria-label="Ask Syntrix"
+            className="cgpt-composer-input"
           />
+
+          <button
+            type="button"
+            onClick={onToggleReasoningMode}
+            className={`cgpt-mode-btn ${reasoningMode === "deep_think" ? "is-deep" : ""}`}
+            title="Toggle Auto / Deep Think reasoning"
+          >
+            <span>{reasoningMode === "deep_think" ? "Deep" : "Auto"}</span>
+          </button>
+
           {loading ? (
             <button
               type="button"
               onClick={onCancelStream}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-xs text-rose-200 font-medium transition shrink-0"
-              aria-label="Stop research stream"
+              className="cgpt-send-btn"
+              aria-label="Stop generating"
+              title="Stop generating"
             >
-              <Square size={11} />
-              <span>Stop</span>
+              <Square size={12} fill="currentColor" />
             </button>
           ) : (
             <button
               type="button"
               onClick={() => onSubmit()}
               disabled={!query.trim()}
-              className="studio-submit studio-submit--icon flex items-center justify-center shrink-0"
-              aria-label="Send research question"
+              className="cgpt-send-btn"
+              aria-label="Send message"
+              title="Send message"
             >
-              <ArrowUp size={16} />
+              <ArrowUp size={17} strokeWidth={2.4} />
             </button>
           )}
-        </div>
-
-        <div className="studio-composer__compact-footer">
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={onTriggerUpload}
-              disabled={uploadingFile}
-              className="studio-composer__action flex items-center gap-2 px-3 py-1.5 text-xs disabled:opacity-50"
-            >
-              {uploadingFile ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-              <span>{uploadingFile ? "Uploading PDF…" : "Add a paper"}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleReasoningMode}
-              className={`studio-composer__action flex items-center gap-2 px-3 py-1.5 text-xs ${
-                reasoningMode === "deep_think" ? "is-selected" : ""
-              }`}
-            >
-              <Sparkles size={13} />
-              <span>{reasoningMode === "deep_think" ? "Deep Think" : "Standard"}</span>
-            </button>
-          </div>
-
-          <span className="text-[10px] font-mono text-[var(--text-subtle)]">
-            Enter to send · Multi-turn memory active
-          </span>
         </div>
       </div>
     </div>

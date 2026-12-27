@@ -1,19 +1,23 @@
 "use client";
 
-import { useState } from "react";
-import { motion, AnimatePresence, useReducedMotion } from "motion/react";
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ArrowLeft,
   ArrowRight,
-  ArrowUpRight,
-  Bot,
-  ChevronRight,
+  Compass,
+  Cpu,
   Database,
-  Play,
+  FileSearch,
+  Layers,
+  Minus,
+  Plus,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import { ThemeToggle, type ThemeMode } from "./ThemeToggle";
+
+const COPYRIGHT_YEAR = 2026;
 
 interface LandingPageProps {
   theme: ThemeMode;
@@ -22,6 +26,220 @@ interface LandingPageProps {
   onOpenAuth: (mode: "login" | "signup") => void;
 }
 
+const HERO_SLIDES = [
+  {
+    eyebrow: "Autonomous AI Research Agent",
+    accentLine: "Verifies Truth",
+    desc: "Syntrix searches live web sources, academic papers, and your uploaded PDFs in parallel—verifying every claim and streaming clear, cited answers in seconds.",
+  },
+  {
+    eyebrow: "Deep Multi-Source Synthesis",
+    accentLine: "Reads Every Paper",
+    desc: "Upload lengthy manuscripts into your private thread and get instant cross-paper comparisons, structured tables, and grounded page-level follow-ups.",
+  },
+  {
+    eyebrow: "Persistent Semantic Memory",
+    accentLine: "Remembers Context",
+    desc: "Pin key breakthroughs across sessions so your research agent builds lasting understanding instead of starting from a blank page every time.",
+  },
+];
+
+const TICKER_ITEMS = [
+  "MULTI-STEP SYNTHESIS",
+  "PRIVATE PDF ANALYSIS",
+  "VERIFIED CITATIONS",
+  "PERSISTENT MEMORY",
+  "LIVE ACADEMIC SEARCH",
+  "EXPORTABLE BRIEFS",
+  "BUILT-IN SAFEGUARDS",
+];
+
+const CAPABILITIES = [
+  {
+    icon: Sparkles,
+    title: "MULTI-STEP RESEARCH",
+    desc: "Breaks complex questions into targeted sub-queries, runs parallel academic & web search, and synthesizes clear answers.",
+    prompt: "Compare autonomous AI research agents with standard search assistants using recent studies.",
+  },
+  {
+    icon: FileSearch,
+    title: "PDF PAPER ANALYSIS",
+    desc: "Upload research papers directly into your private session for page-level extraction and rapid follow-up Q&A.",
+    prompt: "How should I structure a literature review across uploaded research papers?",
+  },
+  {
+    icon: Database,
+    title: "PERSISTENT MEMORY",
+    desc: "Pin verified findings to long-term semantic memory so your research agent recalls prior evidence across sessions.",
+    prompt: "Explain how semantic memory improves long-horizon AI research workflows.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "BUILT-IN SAFEGUARDS",
+    desc: "Multi-layer input, retrieval, and output safeguards isolate untrusted web snippets and keep every response reliable.",
+    prompt: "What are the best safeguards to protect AI research systems from untrusted web sources?",
+  },
+];
+
+const RESEARCH_MODULES = [
+  {
+    title: "AGENTIC REASONING",
+    tag: "MULTI-STEP PLANNER",
+    image: "/images/forma/forma-chip.jpg",
+    alt: "Warm bronze obsidian AI processor floating above human hand",
+    prompt: "Give me a structured overview of autonomous AI research agents in 2026.",
+  },
+  {
+    title: "SEMANTIC MEMORY",
+    tag: "LONG-TERM RECALL",
+    image: "/images/forma/forma-brain.jpg",
+    alt: "Translucent smoked-glass neural brain with bronze pathways",
+    prompt: "How do hybrid semantic and episodic memory systems work in AI agents?",
+  },
+  {
+    title: "HUMAN-IN-THE-LOOP",
+    tag: "CONVERSATIONAL CHAT",
+    image: "/images/forma/forma-handshake.jpg",
+    alt: "Human hand meeting matte carbon and bronze robotic hand",
+    prompt: "Design a collaborative human-in-the-loop workflow for academic synthesis.",
+  },
+  {
+    title: "CITATION ENGINE",
+    tag: "ACADEMIC & LIVE WEB",
+    image: "/images/forma/forma-sphere.jpg",
+    alt: "Sculptural obsidian knowledge sphere with glowing copper filaments",
+    prompt: "Survey recent benchmarks evaluating citation faithfulness in AI research tools.",
+  },
+];
+
+const AGENT_PILLARS = [
+  {
+    icon: Compass,
+    title: "ADAPTIVE ROUTING",
+    desc: "Dynamically switches between direct conversational replies and deep multi-source research loops.",
+  },
+  {
+    icon: Layers,
+    title: "GROUNDED CITATIONS",
+    desc: "Every factual claim links back to live academic papers, web articles, or exact passages in your uploaded PDFs.",
+  },
+  {
+    icon: Cpu,
+    title: "PRIVATE & RELIABLE",
+    desc: "Designed for fast streaming, isolated session documents, and dependable verification on every turn.",
+  },
+];
+
+const WORKFLOW_STEPS = [
+  {
+    num: "01",
+    title: "QUERY & PDF",
+    desc: "Ask a research question or attach PDF manuscripts inside your private chat session.",
+  },
+  {
+    num: "02",
+    title: "DECOMPOSE",
+    desc: "The agent classifies intent and generates focused academic and web sub-queries.",
+  },
+  {
+    num: "03",
+    title: "RETRIEVE",
+    desc: "Parallel research tools gather live papers, web evidence, and saved semantic memory.",
+  },
+  {
+    num: "04",
+    title: "VERIFY & AUDIT",
+    desc: "Built-in safeguards filter untrusted snippets and cross-check evidence for conflicts.",
+  },
+  {
+    num: "05",
+    title: "STREAM ANSWER",
+    desc: "Streams clean prose, structured tables, clickable citations, and exportable briefs.",
+  },
+];
+
+const TESTIMONIAL_SETS = [
+  [
+    {
+      quote:
+        "Syntrix transformed how our lab reviews literature. Instead of digging through twenty tabs, we get grounded synthesis with every citation verified.",
+      author: "DR. AARAV MEHTA",
+      role: "ML RESEARCH LEAD",
+    },
+    {
+      quote:
+        "Going from dense academic PDFs to crisp conversational answers and clean comparison tables saves our team hours every week.",
+      author: "ELENA ROSTOVA",
+      role: "SENIOR RESEARCHER",
+    },
+    {
+      quote:
+        "Having persistent memory and built-in verification inside a fast, distraction-free chat interface makes it our daily research companion.",
+      author: "MARCUS VANCE",
+      role: "APPLIED AI FELLOW",
+    },
+  ],
+  [
+    {
+      quote:
+        "Uploading a 40-page paper and immediately asking targeted follow-up questions feels effortless—and every claim stays grounded in the PDF.",
+      author: "PRIYA NAIR",
+      role: "BIOMEDICAL RESEARCHER",
+    },
+    {
+      quote:
+        "Deep Think mode surfaces contradictions across benchmark papers that standard chatbots completely gloss over.",
+      author: "DANIEL CHEN",
+      role: "RESEARCH DIRECTOR",
+    },
+    {
+      quote:
+        "Exporting clean briefs straight to Markdown or PDF after an interactive session makes sharing findings with stakeholders seamless.",
+      author: "SOFIA ALVAREZ",
+      role: "POLICY ANALYST",
+    },
+  ],
+];
+
+const FAQ_ITEMS = [
+  {
+    num: "01",
+    question: "How is Syntrix different from a standard AI chatbot?",
+    answer:
+      "Syntrix pairs a distraction-free conversational interface with an autonomous multi-step research agent. Instead of guessing from static knowledge, it searches live web sources, academic papers, and your uploaded PDFs in parallel—verifying every citation before streaming a response.",
+  },
+  {
+    num: "02",
+    question: "Can I upload my own PDF papers and ask follow-up questions?",
+    answer:
+      "Yes. Click the + button in the chat composer to attach PDF manuscripts up to 20 MB. Syntrix indexes your document strictly inside your private session, remembers multi-turn context, and answers follow-up questions like one-line summaries or methodology comparisons directly from the PDF.",
+  },
+  {
+    num: "03",
+    question: "How does persistent semantic memory work?",
+    answer:
+      "Whenever Syntrix produces an insight you want to keep, click the Pin icon beneath the message. Verified findings are saved to your private memory so future research sessions can recall prior context instead of starting from scratch.",
+  },
+  {
+    num: "04",
+    question: "How are my queries and retrieved sources protected?",
+    answer:
+      "Every turn passes through multi-layer safety checks—covering input validation, untrusted source isolation, and output verification—to neutralize prompt manipulation hidden in web pages or PDFs before synthesis.",
+  },
+  {
+    num: "05",
+    question: "When should I use Auto vs Deep Think mode?",
+    answer:
+      "Auto mode delivers fast, natural conversational answers for straightforward questions and follow-ups. Switch to Deep Think when you want multi-query decomposition, cross-paper evidence comparison, and conflict detection across academic literature.",
+  },
+  {
+    num: "06",
+    question: "Can I export my research sessions for sharing?",
+    answer:
+      "Yes. Use the Download or Print icons in the top header to export any research thread as a clean Markdown brief or formatted print-ready PDF complete with verified source citations.",
+  },
+];
+
 export function LandingPage({
   theme,
   onThemeToggle,
@@ -29,605 +247,776 @@ export function LandingPage({
   onOpenAuth,
 }: LandingPageProps) {
   const reduceMotion = useReducedMotion() === true;
-  const [activeSlide, setActiveSlide] = useState(0);
-  const [activeQuote, setActiveQuote] = useState(0);
-  const [quickQuery, setQuickQuery] = useState("");
+  const [heroSlide, setHeroSlide] = useState(0);
+  const [activeStep, setActiveStep] = useState(0);
+  const [stepHovered, setStepHovered] = useState(false);
+  const [testimonialPage, setTestimonialPage] = useState(0);
+  const [quoteDir, setQuoteDir] = useState<1 | -1>(1);
+  const [openFaq, setOpenFaq] = useState<number>(0);
 
-  const domainSlides = [
-    {
-      title: "Academic Literature",
-      subtitle: "Synthesize arXiv preprints & web papers with verified [S1] citations.",
-      image: "/images/research-bot-card.jpg",
-      prompt: "Summarize recent advances in agentic RAG architectures.",
-    },
-    {
-      title: "Private PDF Intelligence",
-      subtitle: "Upload contracts, papers, or reports and interrogate every page securely.",
-      image: "/images/bot-scholar.jpg",
-      prompt: "How does session-scoped PDF RAG work in Syntrix?",
-    },
-    {
-      title: "Enterprise Memory",
-      subtitle: "Store durable semantic insights in serverless Pinecone vector memory.",
-      image: "/images/ai-bubbles-3d.jpg",
-      prompt: "Compare Pinecone serverless vector search vs traditional keyword search.",
-    },
-  ];
+  // Auto-cycle Hero headline slideshow text
+  useEffect(() => {
+    if (reduceMotion) return;
+    const timer = window.setInterval(() => {
+      setHeroSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [reduceMotion]);
 
-  const testimonials = [
-    {
-      quote:
-        "Syntrix completely changed how our lab reviews papers. I upload a 30-page PDF, ask follow-up questions in plain English, and get clean cited summaries in seconds.",
-      author: "Aarav S.",
-      role: "ML Research Engineer",
-    },
-    {
-      quote:
-        "Having multi-turn ChatGPT-style clarity paired with live arXiv search, Pinecone memory, and NeMo guardrails saves me hours of tab-switching every single week.",
-      author: "Maya K.",
-      role: "AI Product Lead",
-    },
-    {
-      quote:
-        "The Deep Think workflow surfaces conflicting claims across sources automatically and exports clean Markdown and PDF briefs ready for team reviews.",
-      author: "Daniel R.",
-      role: "Systems Architect",
-    },
-  ];
+  // Auto-cycle 5-step Agent Workflow highlight unless hovered
+  useEffect(() => {
+    if (reduceMotion || stepHovered) return;
+    const timer = window.setInterval(() => {
+      setActiveStep((prev) => (prev + 1) % WORKFLOW_STEPS.length);
+    }, 2800);
+    return () => window.clearInterval(timer);
+  }, [reduceMotion, stepHovered]);
 
-  const handleQuickLaunch = (e: React.FormEvent) => {
-    e.preventDefault();
-    onOpenApp(quickQuery.trim() || undefined);
+  // Auto-cycle Testimonials slideshow smoothly
+  useEffect(() => {
+    if (reduceMotion) return;
+    const timer = window.setInterval(() => {
+      setQuoteDir(1);
+      setTestimonialPage((prev) => (prev + 1) % TESTIMONIAL_SETS.length);
+    }, 6500);
+    return () => window.clearInterval(timer);
+  }, [reduceMotion]);
+
+  const currentHero = HERO_SLIDES[heroSlide];
+  const activeQuotes = TESTIMONIAL_SETS[testimonialPage];
+
+  const handlePrevQuotes = () => {
+    setQuoteDir(-1);
+    setTestimonialPage((prev) => (prev === 0 ? TESTIMONIAL_SETS.length - 1 : prev - 1));
   };
 
-  const nextSlide = () => setActiveSlide((prev) => (prev + 1) % domainSlides.length);
-  const prevSlide = () =>
-    setActiveSlide((prev) => (prev - 1 + domainSlides.length) % domainSlides.length);
-
-  const visibleQuotes = [
-    testimonials[activeQuote % testimonials.length],
-    testimonials[(activeQuote + 1) % testimonials.length],
-  ];
-
-  const currentDomain = domainSlides[activeSlide];
-  const secondaryDomain = domainSlides[(activeSlide + 1) % domainSlides.length];
+  const handleNextQuotes = () => {
+    setQuoteDir(1);
+    setTestimonialPage((prev) => (prev + 1) % TESTIMONIAL_SETS.length);
+  };
 
   return (
-    <div className="crimson-landing" data-theme={theme}>
-      {/* ===================== TOP FLOATING NAVBAR ===================== */}
-      <header className="crimson-nav">
+    <div className="forma-page" data-theme={theme}>
+      {/* ==================== TOP NAVIGATION ==================== */}
+      <header className="forma-nav">
         <button
           type="button"
-          className="landing-brand"
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-          aria-label="Syntrix home"
+          className="forma-brand"
         >
-          <span className="landing-brand__mark">
-            <Bot size={16} />
+          <span className="syntrix-app-icon syntrix-app-icon--nav">
+            <img src="/syntrix-icon.png" alt="Syntrix mark" />
           </span>
-          <span>
-            SYNTR<span className="landing-brand__accent">IX</span>
+          <span className="forma-brand__wordmark">
+            <span className="forma-brand__title">SYNTRIX</span>
+            <span className="forma-brand__sub">AI RESEARCH AGENT</span>
           </span>
         </button>
 
-        <nav className="crimson-nav__pill" aria-label="Main navigation">
-          <a href="#home" className="crimson-nav__link crimson-nav__link--active">
-            Home
-          </a>
-          <a href="#why-it-matters" className="crimson-nav__link">
-            Why It Matters
-          </a>
-          <a href="#features" className="crimson-nav__link">
-            Features
-          </a>
-          <a href="#industries" className="crimson-nav__link">
-            Research Domains
-          </a>
+        <nav className="forma-nav__links" aria-label="Primary">
+          <a href="#home">Home</a>
+          <a href="#capabilities">Capabilities</a>
+          <a href="#modules">Modules</a>
+          <a href="#about">About</a>
+          <a href="#workflow">Workflow</a>
+          <a href="#faq">Q&amp;A</a>
         </nav>
 
-        <div className="flex items-center gap-2.5">
+        <div className="forma-nav__actions">
           <ThemeToggle theme={theme} onToggle={onThemeToggle} />
           <button
             type="button"
-            className="landing-button landing-button--text hidden sm:inline-flex"
             onClick={() => onOpenAuth("login")}
+            className="forma-btn forma-btn--ghost hidden sm:inline-flex"
           >
-            Log in
+            Sign In
           </button>
           <button
             type="button"
-            className="landing-button landing-button--primary"
-            onClick={() => onOpenAuth("signup")}
+            onClick={() => onOpenApp()}
+            className="forma-btn forma-btn--copper"
           >
-            Launch Studio
+            Launch Agent
           </button>
         </div>
       </header>
 
       <main>
-        {/* ===================== HERO SECTION (AutoRelay Red Glow + 3D Bot) ===================== */}
-        <section id="home" className="crimson-hero">
-          <motion.h1
-            className="crimson-hero__wordmark"
-            initial={reduceMotion ? false : { opacity: 0, y: -18, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+        {/* ==================== 1. FULL-BLEED AI HERO WITH SLIDESHOW TEXT ==================== */}
+        <section id="home" className="forma-hero">
+          <motion.div
+            className="forma-hero__media"
+            aria-hidden="true"
+            animate={reduceMotion ? undefined : { scale: [1, 1.045, 1] }}
+            transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
           >
-            SYNTRIX
-          </motion.h1>
+            <img src="/images/forma/hero-ai.jpg" alt="" />
+            <div className="forma-hero__scrim" />
+          </motion.div>
 
-          <div className="crimson-hero__grid">
+          <div className="forma-hero__content">
             <motion.div
-              className="crimson-hero__left"
+              className="forma-hero__rail"
               initial={reduceMotion ? false : { opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.65, delay: 0.1 }}
+              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
             >
-              <h2 className="crimson-hero__headline">
-                Research Smarter in Minutes — With Verified AI Memory
-              </h2>
-              <p className="crimson-hero__sub">
-                Automate literature synthesis, interrogate uploaded PDFs, and verify every claim
-                24/7 with our multi-turn LangGraph research studio powered by Pinecone &amp; NeMo
-                Guardrails.
-              </p>
+              <div className="min-h-[26px]">
+                <AnimatePresence mode="wait">
+                  <motion.span
+                    key={`eyebrow-${heroSlide}`}
+                    initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.35 }}
+                    className="forma-eyebrow"
+                  >
+                    {currentHero.eyebrow}
+                  </motion.span>
+                </AnimatePresence>
+              </div>
 
-              <div className="flex flex-wrap items-center gap-3">
+              <h1 className="forma-hero__title">
+                Intelligence That
+                <span className="forma-hero__slide-window">
+                  <AnimatePresence mode="wait">
+                    <motion.span
+                      key={`title-${heroSlide}`}
+                      initial={reduceMotion ? false : { opacity: 0, y: 26, filter: "blur(6px)" }}
+                      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                      exit={{ opacity: 0, y: -24, filter: "blur(6px)" }}
+                      transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+                      className="block"
+                    >
+                      {currentHero.accentLine}
+                    </motion.span>
+                  </AnimatePresence>
+                </span>
+              </h1>
+
+              <div className="forma-rule" />
+
+              <div className="min-h-[82px]">
+                <AnimatePresence mode="wait">
+                  <motion.p
+                    key={`desc-${heroSlide}`}
+                    initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    transition={{ duration: 0.38 }}
+                    className="forma-hero__desc !mb-0"
+                  >
+                    {currentHero.desc}
+                  </motion.p>
+                </AnimatePresence>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 mt-7">
+                <motion.button
+                  type="button"
+                  whileHover={reduceMotion ? undefined : { y: -2 }}
+                  whileTap={reduceMotion ? undefined : { scale: 0.98 }}
+                  onClick={() => onOpenApp()}
+                  className="forma-btn forma-btn--copper forma-btn--lg"
+                >
+                  <span>Start Researching</span>
+                  <ArrowRight size={14} />
+                </motion.button>
+                <motion.button
+                  type="button"
+                  whileHover={reduceMotion ? undefined : { y: -2 }}
+                  whileTap={reduceMotion ? undefined : { scale: 0.98 }}
+                  onClick={() => onOpenAuth("signup")}
+                  className="forma-btn forma-btn--ghost forma-btn--lg text-[#ece7e1]"
+                >
+                  Create Account
+                </motion.button>
+              </div>
+
+              {/* Animated Slideshow Progress Bars */}
+              <div className="forma-hero__indicators" role="tablist" aria-label="Hero highlights">
+                {HERO_SLIDES.map((slide, idx) => (
+                  <button
+                    key={slide.accentLine}
+                    type="button"
+                    role="tab"
+                    aria-selected={heroSlide === idx}
+                    aria-label={`Show slide: ${slide.accentLine}`}
+                    onClick={() => setHeroSlide(idx)}
+                    className="forma-hero__indicator"
+                  >
+                    {heroSlide === idx && (
+                      <motion.span
+                        key={`fill-${heroSlide}`}
+                        className="forma-hero__indicator-fill"
+                        initial={{ scaleX: 0 }}
+                        animate={{ scaleX: 1 }}
+                        transition={{ duration: reduceMotion ? 0 : 4.5, ease: "linear" }}
+                      />
+                    )}
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          </div>
+        </section>
+
+        {/* ==================== 1.5. CONTINUOUS SLIDESHOW TICKER STRIP ==================== */}
+        <div className="forma-ticker-band" aria-hidden="true">
+          <div className="forma-ticker-track">
+            {[...TICKER_ITEMS, ...TICKER_ITEMS].map((item, idx) => (
+              <span key={`${item}-${idx}`} className="forma-ticker-item">
+                <span>{item}</span>
+                <span className="forma-ticker-dot" />
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* ==================== 2. CORE CAPABILITIES (ANIMATED 4-COLUMN CARDS) ==================== */}
+        <section id="capabilities" className="forma-services-band">
+          <div className="forma-container">
+            <div className="forma-services-layout">
+              <div className="forma-vertical-label">
+                <span>Core Capabilities</span>
+              </div>
+
+              <div className="forma-services-grid">
+                {CAPABILITIES.map((cap, idx) => {
+                  const Icon = cap.icon;
+                  return (
+                    <motion.div
+                      key={cap.title}
+                      initial={reduceMotion ? false : { opacity: 0, y: 24 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      whileHover={reduceMotion ? undefined : { y: -6 }}
+                      viewport={{ once: true, amount: 0.2 }}
+                      transition={{ duration: 0.48, delay: idx * 0.07, ease: [0.22, 1, 0.36, 1] }}
+                      className="forma-service-card group"
+                    >
+                      <div>
+                        <motion.div
+                          className="forma-service-card__icon inline-block"
+                          whileHover={reduceMotion ? undefined : { rotate: 6, scale: 1.08 }}
+                          transition={{ type: "spring", stiffness: 320, damping: 18 }}
+                        >
+                          <Icon size={22} strokeWidth={1.4} />
+                        </motion.div>
+                        <h3 className="forma-service-card__title">{cap.title}</h3>
+                        <p className="forma-service-card__desc">{cap.desc}</p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenApp(cap.prompt)}
+                        className="forma-editorial-link"
+                      >
+                        <span>Run Prompt</span>
+                        <span className="forma-editorial-link__line" />
+                        <ArrowRight size={13} />
+                      </button>
+                    </motion.div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ==================== 3. RESEARCH MODULES (INTERACTIVE 4-CARD GALLERY) ==================== */}
+        <section id="modules" className="forma-projects-band">
+          <div className="forma-container">
+            <div className="forma-projects-layout">
+              <motion.div
+                initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.25 }}
+                transition={{ duration: 0.5 }}
+              >
+                <h2 className="forma-section-title">
+                  Research
+                  <br />
+                  Modules
+                </h2>
+                <div className="forma-rule" />
+                <p className="text-[13px] leading-[1.7] text-[var(--forma-text-muted)] mb-7">
+                  Four core intelligence modules working together to turn raw literature and live
+                  web data into verified answers.
+                </p>
                 <button
                   type="button"
                   onClick={() => onOpenApp()}
-                  className="landing-button landing-button--primary landing-button--large"
+                  className="forma-editorial-link"
                 >
-                  Get Started <ArrowRight size={15} />
+                  <span>Open Chat</span>
+                  <ArrowRight size={13} />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenAuth("signup")}
-                  className="landing-button landing-button--secondary landing-button--large"
-                >
-                  Create Free Account
-                </button>
-              </div>
-
-              <div className="crimson-hero__trust">
-                <div>
-                  <strong className="block text-lg font-semibold text-[var(--text-primary)]">
-                    100%
-                  </strong>
-                  <span className="text-[11px] text-[var(--text-subtle)]">
-                    Citation-Verified RAG
-                  </span>
-                </div>
-                <span className="text-xs font-mono text-[var(--text-secondary)]">
-                  · Groq LLM
-                </span>
-                <span className="text-xs font-mono text-[var(--text-secondary)]">
-                  · Pinecone Memory
-                </span>
-                <span className="text-xs font-mono text-[var(--text-secondary)]">
-                  · NeMo Guardrails
-                </span>
-              </div>
-            </motion.div>
-
-            <motion.div
-              className="crimson-hero__stage"
-              initial={reduceMotion ? false : { opacity: 0, y: 28, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ duration: 0.75, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <motion.div
-                className="crimson-hero__floating-chat"
-                animate={reduceMotion ? undefined : { y: [0, -7, 0] }}
-                transition={{ duration: 4.8, repeat: Infinity, ease: "easeInOut" }}
-              >
-                <img src="/images/research-bot-card.jpg" alt="Syntrix assistant preview" />
-                <div>
-                  <span className="block text-[10px] font-mono text-[#ff6b57]">
-                    SYNTRIX AGENT
-                  </span>
-                  <span className="text-xs text-[var(--text-primary)] font-medium">
-                    Hello! Ask me about any topic or uploaded PDF.
-                  </span>
-                </div>
               </motion.div>
 
-              <div className="crimson-hero__bot-frame">
-                <img
-                  src="/images/hero-bot.jpg"
-                  alt="Syntrix 3D crimson AI research mascot"
-                />
-              </div>
-            </motion.div>
-          </div>
-        </section>
-
-        {/* ===================== PROBLEM / WHY IT MATTERS SECTION ===================== */}
-        <section id="why-it-matters" className="crimson-section">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <h2 className="crimson-section__title max-w-2xl">
-              Are You Still Reading <span>Dozens of Papers and Tabs Over and Over?</span>
-            </h2>
-            <button
-              type="button"
-              onClick={() => onOpenApp()}
-              className="landing-button landing-button--secondary"
-            >
-              Get Started <ArrowRight size={14} />
-            </button>
-          </div>
-
-          <div className="crimson-problem-grid">
-            <motion.div
-              className="crimson-image-card aspect-square"
-              initial={reduceMotion ? false : { opacity: 0, x: -20 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true, amount: 0.25 }}
-              transition={{ duration: 0.55 }}
-            >
-              <img
-                src="/images/research-bot-card.jpg"
-                alt="3D crimson AI research droid"
-              />
-            </motion.div>
-
-            <motion.div
-              initial={reduceMotion ? false : { opacity: 0, x: 20 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true, amount: 0.25 }}
-              transition={{ duration: 0.55 }}
-            >
-              <p className="text-lg md:text-2xl font-medium leading-relaxed text-[var(--text-primary)] max-w-xl">
-                Research teams drown in scattered PDFs, unverified AI hallucinations, and lost
-                context. Manual literature synthesis isn&apos;t scalable — It&apos;s Time For
-                Syntrix AI.
-              </p>
-              <button
-                type="button"
-                onClick={() => onOpenApp()}
-                className="mt-5 inline-flex items-center gap-2 text-xs font-mono text-[var(--brand-accent-ink)] hover:underline bg-transparent border-0 p-0"
-              >
-                <span>Launch Live Studio</span>
-                <ArrowUpRight size={14} />
-              </button>
-            </motion.div>
-          </div>
-
-          <div className="crimson-stats-row">
-            <div className="flex flex-wrap gap-10">
-              <div>
-                <div className="crimson-stat-value">4-Layer</div>
-                <p className="text-xs text-[var(--text-subtle)] mt-2">
-                  NeMo Input, Retrieval &amp; Output Guardrails
-                </p>
-              </div>
-              <div>
-                <div className="crimson-stat-value">20 MB</div>
-                <p className="text-xs text-[var(--text-subtle)] mt-2">
-                  Instant PDF Indexing to Pinecone Memory
-                </p>
-              </div>
-              <div>
-                <div className="crimson-stat-value">100%</div>
-                <p className="text-xs text-[var(--text-subtle)] mt-2">
-                  Multi-Turn Context &amp; Citation Checks
-                </p>
+              <div className="forma-projects-grid">
+                {RESEARCH_MODULES.map((item, idx) => (
+                  <motion.button
+                    key={item.title}
+                    type="button"
+                    onClick={() => onOpenApp(item.prompt)}
+                    initial={reduceMotion ? false : { opacity: 0, y: 26, scale: 0.97 }}
+                    whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                    whileHover={reduceMotion ? undefined : { y: -8 }}
+                    viewport={{ once: true, amount: 0.15 }}
+                    transition={{ duration: 0.52, delay: idx * 0.09, ease: [0.22, 1, 0.36, 1] }}
+                    className="forma-project-card group"
+                  >
+                    <div className="forma-project-card__frame">
+                      <img src={item.image} alt={item.alt} />
+                      <div className="forma-project-card__badge">
+                        <span>Explore Module</span>
+                        <ArrowRight size={12} />
+                      </div>
+                    </div>
+                    <span className="forma-project-card__title group-hover:text-[var(--forma-accent-ink)] transition-colors">
+                      {item.title}
+                    </span>
+                    <span className="forma-project-card__sub">{item.tag}</span>
+                  </motion.button>
+                ))}
               </div>
             </div>
-
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => onOpenApp("Give me an overview of multi-agent RAG systems.")}
-                className="group flex flex-col items-center gap-2 bg-transparent border-0 p-0"
-              >
-                <div className="w-24 h-24 rounded-2xl overflow-hidden border border-[var(--theme-border-strong)]">
-                  <img
-                    src="/images/bot-scholar.jpg"
-                    alt="Scholar bot tour"
-                    className="w-full h-full object-cover group-hover:scale-105 transition"
-                  />
-                </div>
-                <span className="text-[11px] px-3 py-1 rounded-full border border-[var(--theme-border)] text-[var(--text-secondary)] group-hover:text-[var(--brand-accent-ink)]">
-                  Try Deep Think →
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onOpenApp()}
-                className="group flex flex-col items-center gap-2 bg-transparent border-0 p-0"
-              >
-                <div className="w-24 h-24 rounded-2xl overflow-hidden border border-[var(--theme-border-strong)]">
-                  <img
-                    src="/images/ai-bubbles-3d.jpg"
-                    alt="Interactive chat tour"
-                    className="w-full h-full object-cover group-hover:scale-105 transition"
-                  />
-                </div>
-                <span className="text-[11px] px-3 py-1 rounded-full border border-[var(--theme-border)] text-[var(--text-secondary)] group-hover:text-[var(--brand-accent-ink)]">
-                  Open Chat →
-                </span>
-              </button>
-            </div>
           </div>
         </section>
 
-        {/* ===================== WHAT MAKES US DIFFERENT (3-Card Spotlight) ===================== */}
-        <section id="features" className="crimson-section">
-          <h2 className="crimson-section__title max-w-md">
-            What Makes Syntrix Research Studio Different?
-          </h2>
-
-          <div className="crimson-diff-grid">
-            <motion.article
-              className="crimson-diff-card"
-              initial={reduceMotion ? false : { opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.45 }}
-            >
-              <div className="w-10 h-10 rounded-xl bg-[var(--brand-accent-soft)] border border-[var(--theme-border-strong)] grid place-items-center text-[var(--brand-accent-ink)]">
-                <Database size={18} />
-              </div>
-              <div className="mt-8">
-                <h3 className="text-lg font-semibold text-[var(--text-primary)] mb-2">
-                  Pinecone Cloud Memory
-                </h3>
-                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                  Persist PDF embeddings and pinned findings in serverless Pinecone memory with
-                  per-user isolation.
-                </p>
-              </div>
-            </motion.article>
-
-            {/* Center Glowing Crimson Feature Card (matching AutoRelay screenshot) */}
-            <motion.article
-              className="crimson-diff-card crimson-diff-card--featured"
-              initial={reduceMotion ? false : { opacity: 0, y: 24, scale: 0.97 }}
-              whileInView={{ opacity: 1, y: 0, scale: 1 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.5, delay: 0.08 }}
-            >
-              <div className="w-full h-44 rounded-2xl overflow-hidden border border-white/20 mb-5">
-                <img
-                  src="/images/ai-bubbles-3d.jpg"
-                  alt="AI powered smart replies 3D visual"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div>
-                <h3 className="text-xl font-semibold mb-2">
-                  ChatGPT-Grade Cited Synthesis
-                </h3>
-                <p className="text-xs text-white/85 leading-relaxed">
-                  Natural multi-turn Markdown responses powered by Groq LLM, live arXiv + Tavily
-                  search, and verified [S1] citations.
-                </p>
-              </div>
-            </motion.article>
-
-            <motion.article
-              className="crimson-diff-card"
-              initial={reduceMotion ? false : { opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.45, delay: 0.14 }}
-            >
-              <div className="w-10 h-10 rounded-xl bg-[var(--brand-accent-soft)] border border-[var(--theme-border-strong)] grid place-items-center text-[var(--brand-accent-ink)]">
-                <ShieldCheck size={18} />
-              </div>
-              <div className="mt-8">
-                <h3 className="text-lg font-semibold text-[var(--text-primary)] mb-2">
-                  NeMo Guardrails Security
-                </h3>
-                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                  Built-in prompt-injection blocking, indirect PDF attack sanitization, and
-                  automatic secret redaction.
-                </p>
-              </div>
-            </motion.article>
+        {/* ==================== 4. SPLIT ABOUT THE AGENT BAND ==================== */}
+        <section id="about" className="forma-about-band">
+          <div className="forma-about-media">
+            <motion.img
+              src="/images/forma/about-ai.jpg"
+              alt="Syntrix obsidian and bronze AI neural engine core"
+              animate={reduceMotion ? undefined : { scale: [1, 1.04, 1] }}
+              transition={{ duration: 16, repeat: Infinity, ease: "easeInOut" }}
+            />
+            <div className="forma-about-media__frame" />
+            <span className="forma-about-media__caption">SYNTRIX · AGENT CORE</span>
           </div>
-        </section>
 
-        {/* ===================== FUTURE OF AI ASSISTANT CAROUSEL ===================== */}
-        <section id="industries" className="crimson-section">
-          <div className="crimson-carousel-wrap">
-            <div>
-              <h2 className="crimson-section__title">
-                AI Research Agent: The Future of Discovery
+          <div className="forma-about-stone">
+            <motion.div
+              initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.52 }}
+            >
+              <span className="forma-eyebrow !text-[var(--forma-accent)]">About The Agent</span>
+              <h2 className="forma-about-stone__title">
+                Built For Rigor.
+                <br />
+                Engineered For Speed.
               </h2>
-              <p className="text-sm text-[var(--text-secondary)] leading-relaxed mt-4 mb-6">
-                AI research assistants are no longer optional — they&apos;re essential. From
-                reading dense technical PDFs to comparing competing academic studies, Syntrix acts
-                as your tireless research partner.
+              <p className="forma-about-stone__copy">
+                Built for researchers, students, engineers, and analysts who need trustworthy
+                answers instead of hallucinations. Syntrix combines a fast conversational
+                interface with autonomous multi-source retrieval, private PDF understanding, and
+                long-term memory.
               </p>
+              <button
+                type="button"
+                onClick={() => onOpenApp()}
+                className="forma-editorial-link !text-[var(--forma-stone-text)] hover:!text-[var(--forma-accent)]"
+              >
+                <span>Launch Agent</span>
+                <span className="forma-editorial-link__line" />
+                <ArrowRight size={13} />
+              </button>
+            </motion.div>
 
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={prevSlide}
-                  aria-label="Previous research domain"
-                  className="w-10 h-10 rounded-full border border-[var(--theme-border)] bg-[var(--surface-glass)] grid place-items-center text-[var(--text-primary)] hover:border-[var(--theme-border-strong)] transition"
-                >
-                  <ArrowLeft size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={nextSlide}
-                  aria-label="Next research domain"
-                  className="w-10 h-10 rounded-full border border-[var(--theme-border-strong)] bg-[var(--brand-accent-soft)] grid place-items-center text-[var(--brand-accent-ink)] hover:bg-[var(--brand-accent)] hover:text-white transition"
-                >
-                  <ArrowRight size={16} />
-                </button>
-                <span className="text-xs font-mono text-[var(--text-subtle)] ml-2">
-                  0{activeSlide + 1} / 0{domainSlides.length}
-                </span>
-              </div>
+            <div className="forma-about-pillars">
+              {AGENT_PILLARS.map((pillar, idx) => {
+                const Icon = pillar.icon;
+                return (
+                  <motion.div
+                    key={pillar.title}
+                    initial={reduceMotion ? false : { opacity: 0, x: 16 }}
+                    whileInView={{ opacity: 1, x: 0 }}
+                    viewport={{ once: true, amount: 0.2 }}
+                    transition={{ duration: 0.45, delay: idx * 0.1 }}
+                    className="forma-pillar"
+                  >
+                    <div className="forma-pillar__icon">
+                      <Icon size={18} strokeWidth={1.5} />
+                    </div>
+                    <div>
+                      <h4>{pillar.title}</h4>
+                      <p>{pillar.desc}</p>
+                    </div>
+                  </motion.div>
+                );
+              })}
             </div>
+          </div>
+        </section>
 
-            <div className="crimson-carousel-cards">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={currentDomain.title}
-                  onClick={() => onOpenApp(currentDomain.prompt)}
-                  className="crimson-carousel-card"
-                  initial={reduceMotion ? false : { opacity: 0, x: 18 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -18 }}
-                  transition={{ duration: 0.3 }}
-                >
-                  <img src={currentDomain.image} alt={currentDomain.title} />
-                  <div className="crimson-carousel-card__caption">
-                    <h3 className="text-lg font-semibold mb-1">{currentDomain.title}</h3>
-                    <p className="text-xs text-white/80">{currentDomain.subtitle}</p>
-                  </div>
-                </motion.div>
-              </AnimatePresence>
+        {/* ==================== 5. ANIMATED 5-STEP AGENT WORKFLOW ==================== */}
+        <section id="workflow" className="forma-process-band">
+          <div className="forma-container">
+            <div className="forma-process-layout">
+              <div>
+                <h2 className="forma-section-title">Agent Workflow</h2>
+                <span className="block mt-3 text-[10px] font-semibold tracking-[0.2em] uppercase text-[var(--forma-accent-ink)]">
+                  How Syntrix Thinks, Step By Step.
+                </span>
+                <p className="mt-4 text-[12.5px] leading-[1.7] text-[var(--forma-text-muted)]">
+                  From raw prompt or PDF upload to verified citations—every reasoning step is
+                  transparent, guarded, and fast.
+                </p>
+              </div>
 
               <div
-                onClick={nextSlide}
-                className="crimson-carousel-card opacity-80 hover:opacity-100 transition"
+                className="forma-process-steps"
+                onMouseEnter={() => setStepHovered(true)}
+                onMouseLeave={() => setStepHovered(false)}
               >
-                <img src={secondaryDomain.image} alt={secondaryDomain.title} />
-                <div className="crimson-carousel-card__caption">
-                  <span className="text-[10px] font-mono text-[#ff6b57] uppercase">Next</span>
-                  <h4 className="text-sm font-semibold">{secondaryDomain.title}</h4>
-                </div>
+                {WORKFLOW_STEPS.map((step, idx) => {
+                  const isActive = activeStep === idx;
+                  return (
+                    <motion.div
+                      key={step.num}
+                      onMouseEnter={() => setActiveStep(idx)}
+                      onClick={() => setActiveStep(idx)}
+                      initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true, amount: 0.2 }}
+                      transition={{ duration: 0.44, delay: idx * 0.07 }}
+                      className={`forma-step ${isActive ? "is-active" : ""}`}
+                    >
+                      <div className="forma-step__head">
+                        <span className="forma-step__num">{step.num}</span>
+                        <span className="forma-step__line">
+                          {isActive && (
+                            <motion.span
+                              key={`step-line-${activeStep}`}
+                              className="forma-step__line-fill"
+                              initial={{ scaleX: 0 }}
+                              animate={{ scaleX: 1 }}
+                              transition={{ duration: reduceMotion ? 0 : 2.6, ease: "linear" }}
+                            />
+                          )}
+                        </span>
+                      </div>
+                      <h3 className="forma-step__title">{step.title}</h3>
+                      <p className="forma-step__desc">{step.desc}</p>
+                    </motion.div>
+                  );
+                })}
               </div>
             </div>
           </div>
         </section>
 
-        {/* ===================== TESTIMONIALS ===================== */}
-        <section className="crimson-section">
-          <div className="crimson-testimonial-grid">
-            <div className="flex flex-col justify-between">
+        {/* ==================== 6. ANIMATED TESTIMONIALS SLIDESHOW ==================== */}
+        <section id="reviews" className="forma-testimonials-band">
+          <div className="forma-container">
+            <div className="forma-testimonials-layout">
               <div>
-                <h2 className="crimson-section__title">
-                  What Researchers Are Saying.
+                <h2 className="forma-about-stone__title !mb-2">
+                  Researchers
+                  <br />
+                  Say
                 </h2>
-                <p className="text-xs text-[var(--text-secondary)] mt-3 leading-relaxed">
-                  Built for students, ML engineers, and analysts who care about verified citations.
+                <div className="forma-square-controls">
+                  <button
+                    type="button"
+                    onClick={handlePrevQuotes}
+                    aria-label="Previous testimonials"
+                    className="forma-square-btn"
+                  >
+                    <ArrowLeft size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleNextQuotes}
+                    aria-label="Next testimonials"
+                    className="forma-square-btn"
+                  >
+                    <ArrowRight size={15} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-hidden">
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={testimonialPage}
+                    initial={reduceMotion ? false : { opacity: 0, x: quoteDir * 28 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: quoteDir * -28 }}
+                    transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                    className="forma-quotes-grid"
+                  >
+                    {activeQuotes.map((item) => (
+                      <article key={item.author}>
+                        <div className="forma-quote__mark">“</div>
+                        <p className="forma-quote__body">{item.quote}</p>
+                        <div className="forma-quote__author">{item.author}</div>
+                        <div className="forma-quote__role">{item.role}</div>
+                      </article>
+                    ))}
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ==================== 6.5. Q&A ACCORDION BAND ==================== */}
+        <section id="faq" className="forma-faq-band">
+          <div className="forma-container">
+            <div className="forma-faq-layout">
+              <div>
+                <span className="forma-eyebrow">Q&amp;A</span>
+                <h2 className="forma-section-title">
+                  Questions &amp;
+                  <br />
+                  Answers
+                </h2>
+                <div className="forma-rule" />
+                <p className="text-[13px] leading-[1.7] text-[var(--forma-text-muted)]">
+                  Everything you need to know about how Syntrix retrieves literature, reads PDFs,
+                  stores memory, and verifies every response.
                 </p>
               </div>
-              <div className="flex items-center gap-2.5 mt-6">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setActiveQuote((prev) => (prev - 1 + testimonials.length) % testimonials.length)
-                  }
-                  aria-label="Previous testimonial"
-                  className="w-9 h-9 rounded-full border border-[var(--theme-border)] grid place-items-center text-[var(--text-secondary)] hover:border-[var(--theme-border-strong)]"
-                >
-                  <ArrowLeft size={14} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveQuote((prev) => (prev + 1) % testimonials.length)}
-                  aria-label="Next testimonial"
-                  className="w-9 h-9 rounded-full border border-[var(--theme-border-strong)] bg-[var(--brand-accent-soft)] grid place-items-center text-[var(--brand-accent-ink)]"
-                >
-                  <ArrowRight size={14} />
-                </button>
+
+              <div className="forma-faq-list">
+                {FAQ_ITEMS.map((item, idx) => {
+                  const isOpen = openFaq === idx;
+                  return (
+                    <motion.div
+                      key={item.num}
+                      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true, amount: 0.15 }}
+                      transition={{ duration: 0.36, delay: idx * 0.04 }}
+                      className={`forma-faq-item ${isOpen ? "is-open" : ""}`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setOpenFaq(isOpen ? -1 : idx)}
+                        aria-expanded={isOpen}
+                        className="forma-faq-trigger"
+                      >
+                        <span className="forma-faq-trigger__left">
+                          <span className="forma-faq-num">{item.num}</span>
+                          <span className="forma-faq-q">{item.question}</span>
+                        </span>
+                        <span className="forma-faq-icon" aria-hidden="true">
+                          {isOpen ? <Minus size={14} /> : <Plus size={14} />}
+                        </span>
+                      </button>
+
+                      <AnimatePresence initial={false}>
+                        {isOpen && (
+                          <motion.div
+                            initial={reduceMotion ? false : { opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: "auto" }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                            className="overflow-hidden"
+                          >
+                            <p className="forma-faq-answer">{item.answer}</p>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </motion.div>
+                  );
+                })}
               </div>
             </div>
-
-            {visibleQuotes.map((item) => (
-              <article key={item.author} className="crimson-quote-card">
-                <div>
-                  <span className="block text-4xl font-serif leading-none text-[var(--brand-accent)] mb-3">
-                    &ldquo;
-                  </span>
-                  <p className="text-sm text-[var(--text-primary)] leading-relaxed">
-                    {item.quote}
-                  </p>
-                </div>
-                <div>
-                  <strong className="block text-sm text-[var(--text-primary)]">
-                    {item.author}
-                  </strong>
-                  <span className="text-[11px] text-[var(--text-subtle)]">{item.role}</span>
-                </div>
-              </article>
-            ))}
           </div>
         </section>
 
-        {/* ===================== CINEMATIC WORKSPACE VIDEO/DEMO BANNER ===================== */}
-        <section className="crimson-section pt-4">
-          <motion.div
-            className="crimson-video-banner"
-            initial={reduceMotion ? false : { opacity: 0, y: 24 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.2 }}
-            transition={{ duration: 0.6 }}
-          >
-            <img
-              src="/images/robot-workspace.jpg"
-              alt="Syntrix AI research robot working at futuristic dual-monitor workstation"
-            />
-            <button
-              type="button"
-              onClick={() => onOpenApp()}
-              aria-label="Open interactive Syntrix studio"
-              className="crimson-video-banner__play"
-            >
-              <Play size={28} fill="currentColor" className="ml-1" />
-            </button>
-          </motion.div>
-        </section>
+        {/* ==================== 7. FULL-WIDTH AI CTA BANNER ==================== */}
+        <section className="forma-cta-band">
+          <img
+            src="/images/forma/hero-ai.jpg"
+            alt=""
+            aria-hidden="true"
+            className="forma-cta-band__bg"
+          />
+          <div className="forma-cta-band__scrim" aria-hidden="true" />
 
-        {/* ===================== INSTANT LAUNCH + OUTLINED GIANT CTA ===================== */}
-        <section className="crimson-section pb-8">
-          <div className="crimson-contact-banner">
-            <div>
-              <h2 className="crimson-section__title">Have a research question?</h2>
-              <p className="text-xs text-[var(--text-secondary)] mt-2">
-                Type any question below to launch straight into the Syntrix Research Studio.
+          <div className="forma-container forma-cta-band__inner">
+            <motion.div
+              initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.3 }}
+              transition={{ duration: 0.45 }}
+            >
+              <h2 className="forma-heading text-[clamp(30px,4vw,46px)] leading-[1.04] text-[#f6f3ef] m-0">
+                Ready To Accelerate
+                <br />
+                Your Research?
+              </h2>
+              <p className="mt-3 mb-0 text-[13.5px] text-[#c8c1b9] max-w-md leading-relaxed">
+                Launch the Syntrix AI Research Agent, upload your PDFs, and stream verified
+                answers with live citations in seconds.
               </p>
-            </div>
+            </motion.div>
 
-            <form
-              onSubmit={handleQuickLaunch}
-              className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 p-2 rounded-full border border-[var(--theme-border-strong)] bg-[var(--surface-glass)]"
+            <motion.button
+              type="button"
+              whileHover={reduceMotion ? undefined : { y: -2, scale: 1.02 }}
+              whileTap={reduceMotion ? undefined : { scale: 0.98 }}
+              onClick={() => onOpenApp()}
+              className="forma-btn forma-btn--copper forma-btn--lg"
             >
-              <Sparkles size={15} className="text-[var(--brand-accent-ink)] ml-3 shrink-0" />
-              <input
-                type="text"
-                value={quickQuery}
-                onChange={(e) => setQuickQuery(e.target.value)}
-                placeholder="Ask anything or upload a PDF inside the studio..."
-                aria-label="Research question"
-                className="flex-1 min-w-0 bg-transparent border-0 outline-none text-sm text-[var(--text-primary)] placeholder:text-[var(--text-subtle)] px-2"
-              />
-              <button
-                type="submit"
-                className="landing-button landing-button--amber shrink-0"
-              >
-                Get Started <ChevronRight size={15} />
-              </button>
-            </form>
-          </div>
-
-          <div className="crimson-outlined-cta" aria-hidden="true">
-            START RESEARCHING
+              <span>Launch Agent</span>
+              <ArrowRight size={14} />
+            </motion.button>
           </div>
         </section>
       </main>
 
-      {/* ===================== FOOTER ===================== */}
-      <footer className="landing-footer">
-        <a className="landing-brand" href="#home" aria-label="Syntrix home">
-          <span className="landing-brand__mark">
-            <Bot size={15} />
-          </span>
-          <span>
-            SYNTR<span className="landing-brand__accent">IX</span>
-          </span>
-        </a>
-        <p>Next.js · FastAPI · LangGraph · Pinecone Memory · NeMo Guardrails</p>
-        <span className="landing-footer__copyright">© 2026 Syntrix. All rights reserved.</span>
+      {/* ==================== 8. MULTI-COLUMN FOOTER ==================== */}
+      <footer className="forma-footer">
+        <div className="forma-container">
+          <div className="forma-footer__grid">
+            <div>
+              <div className="forma-brand mb-4">
+                <span className="syntrix-app-icon syntrix-app-icon--sm">
+                  <img src="/syntrix-icon.png" alt="Syntrix mark" />
+                </span>
+                <span className="forma-brand__wordmark">
+                  <span className="forma-brand__title text-[14px]">SYNTRIX</span>
+                  <span className="forma-brand__sub">AI RESEARCH AGENT</span>
+                </span>
+              </div>
+              <p className="text-[12.5px] leading-[1.7] text-[var(--forma-text-muted)] max-w-xs">
+                An autonomous AI research agent built for grounded literature synthesis, private
+                PDF Q&amp;A, and verifiable citations.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="forma-footer__col-title">Explore</h3>
+              <ul className="forma-footer__list">
+                <li>
+                  <a href="#home">Home</a>
+                </li>
+                <li>
+                  <a href="#capabilities">Capabilities</a>
+                </li>
+                <li>
+                  <a href="#modules">Research Modules</a>
+                </li>
+                <li>
+                  <a href="#about">About Agent</a>
+                </li>
+                <li>
+                  <a href="#workflow">Workflow</a>
+                </li>
+                <li>
+                  <a href="#faq">Q&amp;A</a>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="forma-footer__col-title">Capabilities</h3>
+              <ul className="forma-footer__list">
+                <li>
+                  <button type="button" onClick={() => onOpenApp()}>
+                    Deep Think Mode
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={() => onOpenApp()}>
+                    PDF Paper Analysis
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={() => onOpenApp()}>
+                    Persistent Memory
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={() => onOpenApp()}>
+                    Verified Citations
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="forma-footer__col-title">Use Cases</h3>
+              <ul className="forma-footer__list">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenApp("Create a structured literature review on autonomous research agents.")
+                    }
+                  >
+                    Literature Reviews
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={() => onOpenApp()}>
+                    PDF Paper Q&amp;A
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenApp("Compare conflicting findings across recent AI safety benchmarks.")
+                    }
+                  >
+                    Evidence Comparison
+                  </button>
+                </li>
+                <li>
+                  <button type="button" onClick={() => onOpenApp()}>
+                    Exportable Briefs
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <div className="forma-footer__thumb">
+                <img
+                  src="/images/forma/about-ai.jpg"
+                  alt="Syntrix AI research core preview"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenApp()}
+                className="forma-editorial-link mt-3"
+              >
+                <span>Open Agent</span>
+                <ArrowRight size={12} />
+              </button>
+            </div>
+          </div>
+
+          <div className="forma-footer__bottom">
+            <span>© {COPYRIGHT_YEAR} SYNTRIX AI RESEARCH AGENT. ALL RIGHTS RESERVED.</span>
+            <div className="flex items-center gap-6">
+              <button
+                type="button"
+                onClick={() => onOpenAuth("login")}
+                className="bg-transparent border-0 text-inherit uppercase tracking-[0.14em] hover:text-[var(--forma-text)]"
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenApp()}
+                className="bg-transparent border-0 text-inherit uppercase tracking-[0.14em] hover:text-[var(--forma-text)]"
+              >
+                Launch Agent
+              </button>
+            </div>
+          </div>
+        </div>
       </footer>
     </div>
   );

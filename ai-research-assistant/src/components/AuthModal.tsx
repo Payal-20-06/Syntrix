@@ -6,7 +6,6 @@ import {
   EyeOff,
   ArrowRight,
   ArrowLeft,
-  Sparkles,
   CheckCircle,
   Loader2,
   X
@@ -181,24 +180,24 @@ export function AuthModal({
           <X size={20} />
         </button>
 
-        {/* LEFT PANEL: Obsidian & Molten Amber Gradient Showcase */}
-        <div className="w-full md:w-[48%] h-full bg-gradient-to-br from-[#2b140b] via-[#120b09] to-[#080709] p-8 md:p-10 flex flex-col justify-between border-r border-white/10 relative overflow-hidden">
-          {/* Subtle molten amber glow orb behind */}
-          <div className="absolute top-10 right-0 w-72 h-72 bg-[#f26b32]/25 rounded-full blur-3xl pointer-events-none" />
+        {/* LEFT PANEL: Warm Charcoal & Burnished Bronze Editorial Showcase */}
+        <div className="w-full md:w-[48%] h-full bg-gradient-to-br from-[#231b16] via-[#141210] to-[#0a0908] p-8 md:p-10 flex flex-col justify-between border-r border-white/10 relative overflow-hidden">
+          {/* Subtle warm bronze glow orb behind */}
+          <div className="absolute top-10 right-0 w-72 h-72 bg-[#b68464]/20 rounded-full blur-3xl pointer-events-none" />
 
           <div>
-            <div className="flex items-center gap-2 mb-8">
-              <div className="w-7 h-7 rounded-full bg-[#f26b32]/20 border border-[#f26b32]/40 flex items-center justify-center">
-                <Sparkles size={14} className="text-[#ff9c66]" />
-              </div>
-              <span className="font-semibold text-white tracking-wider uppercase text-xs">Syntrix Studio</span>
+            <div className="flex items-center gap-2.5 mb-8">
+              <span className="syntrix-app-icon syntrix-app-icon--sm">
+                <img src="/syntrix-icon.png" alt="Syntrix logo" />
+              </span>
+              <span className="font-semibold text-white tracking-[0.2em] uppercase text-xs">Syntrix Studio</span>
             </div>
 
-            <h2 className="text-3xl md:text-4xl font-semibold text-white leading-tight mb-3">
+            <h2 className="forma-heading text-3xl md:text-4xl font-normal text-white leading-[1.04] mb-3 uppercase tracking-wide">
               Get Started <br />
-              <span className="text-[#ff9c66]">with Syntrix</span>
+              <span className="text-[#c79473]">With Syntrix</span>
             </h2>
-            <p className="text-xs text-gray-300/80 leading-relaxed max-w-xs">
+            <p className="text-xs text-[#b5aea7] leading-relaxed max-w-xs">
             Create a workspace for your research questions, papers, and source notes.
             </p>
           </div>
@@ -266,7 +265,7 @@ export function AuthModal({
             </div>
           </div>
 
-          <div className="text-[11px] text-[#ff9c66]/85 flex items-center gap-2">
+          <div className="text-[11px] text-[#c79473] flex items-center gap-2">
             <CheckCircle size={14} />
             <span>Your research workspace, in one place</span>
           </div>

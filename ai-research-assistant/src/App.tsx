@@ -9,17 +9,21 @@ import {
   Lightbulb,
   Sparkles,
   ChevronDown,
-  ArrowUpRight,
+  ArrowUp,
   Loader2,
-  Bot,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   Trash2,
   Upload,
   Search,
-  ShieldCheck,
-  Database,
+  SquarePen,
+  Download,
+  Printer,
+  Sun,
+  Moon,
+  Paperclip,
+  Home,
 } from "lucide-react";
 import {
   streamResearchQuery,
@@ -37,9 +41,8 @@ import {
 } from "./api";
 import { LandingPage } from "./components/LandingPage";
 import { AuthModal, type AuthModalMode } from "./components/AuthModal";
-import { ThemeToggle, type ThemeMode } from "./components/ThemeToggle";
+import { type ThemeMode } from "./components/ThemeToggle";
 import { ChatWindow, type ChatWindowMessage } from "./components/ChatWindow";
-import { ObsidianBackdrop } from "./components/ui/obsidian-backdrop";
 import {
   downloadResearchReportMarkdown,
   openResearchReportPdf,
@@ -52,10 +55,11 @@ interface AppProps {
 export default function App({ googleClientIdConfigured = false }: AppProps) {
   const reduceMotion = useReducedMotion() === true;
 
-  // SSR-safe initial states (hydrated from browser storage/window in useEffect)
+  // SSR-safe initial states
   const [theme, setTheme] = useState<ThemeMode>("dark");
   const [currentView, setCurrentView] = useState<"app" | "landing">("landing");
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [searchVisible, setSearchVisible] = useState<boolean>(false);
 
   // Auth state
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -88,7 +92,6 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
   const [exportError, setExportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Client-side initialization (theme, viewport sidebar, reset route, saved session)
   useEffect(() => {
     const savedTheme = localStorage.getItem("syntrix-theme");
     if (savedTheme === "light" || savedTheme === "dark") {
@@ -104,6 +107,12 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
       setAuthMode("reset");
       setAuthModalOpen(true);
       window.history.replaceState({}, document.title, "/");
+    }
+
+    // Allow opening directly into studio via ?view=studio for previewing
+    if (url.searchParams.get("view") === "studio") {
+      setCurrentView("app");
+      return;
     }
 
     const token = localStorage.getItem("access_token");
@@ -249,7 +258,7 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
   const activeReportTitle =
     savedChats.find((chat) => chat.id === currentSessionId)?.title
     || exportableMessages.find((message) => message.role === "user")?.content
-    || "Research report";
+    || "Syntrix Research";
   const canExportReport = exportableMessages.some(
     (message) => message.role === "assistant",
   );
@@ -287,27 +296,21 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
     });
   };
 
-  const quickActionCards = [
+  const quickSuggestions = [
     {
-      title: "Explore a topic",
-      desc: "Build a concise overview from current arXiv and web sources with citations.",
+      label: "Survey autonomous AI research agents",
       icon: BookOpen,
       prompt: "Give me an overview of recent research on autonomous AI research agents.",
-      index: "01",
     },
     {
-      title: "Compare evidence",
-      desc: "Surface shared findings and contradictions across retrieved studies.",
+      label: "Compare agentic vs vector RAG",
       icon: GitCompareArrows,
-      prompt: "Compare the evidence for agentic RAG and traditional vector RAG.",
-      index: "02",
+      prompt: "Compare the evidence for agentic RAG and traditional vector RAG in a clean table.",
     },
     {
-      title: "Find research gaps",
-      desc: "Identify open methodological questions and evaluation benchmarks.",
+      label: "Open research gaps in LLM evals",
       icon: Lightbulb,
       prompt: "What open research questions remain in reliable AI research agents?",
-      index: "03",
     },
   ];
 
@@ -590,7 +593,7 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
         ...prev,
         {
           role: "assistant",
-          content: `Indexed PDF: ${result.filename}\n\nPages: ${result.page_count} · Characters: ${result.total_chars}\nReady for session-scoped retrieval.`,
+          content: `Indexed PDF: \`${result.filename}\`\n\n- **Pages:** ${result.page_count}\n- **Characters:** ${result.total_chars}\n\nAsk any question about this document.`,
         },
       ]);
     } catch (err: unknown) {
@@ -625,240 +628,246 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
   }
 
   return (
-    <div
-      data-theme={theme}
-      className={`studio-shell h-screen w-screen flex overflow-hidden ${sidebarOpen ? "sidebar-open" : ""}`}
-    >
-      {/* ===================== SIDEBAR ===================== */}
-      <aside
-        className={`${
-          sidebarOpen ? "is-open border-r" : "is-closed border-r-0"
-        } studio-sidebar h-full flex flex-col shrink-0 justify-between overflow-hidden z-20`}
-      >
-        <div className="studio-sidebar__inner flex-1 flex flex-col min-w-0">
-          <div className="studio-brand flex items-center justify-between">
+    <div data-theme={theme} className="cgpt-shell">
+      {/* ===================== EXACT CHATGPT LEFT SIDEBAR ===================== */}
+      <aside className={`cgpt-sidebar ${sidebarOpen ? "is-open" : "is-closed"}`}>
+        <div className="cgpt-sidebar__inner">
+          {/* Top Brand + Search / Collapse */}
+          <div className="cgpt-sidebar__top">
             <button
               type="button"
               onClick={() => setCurrentView("landing")}
-              className="flex items-center gap-2.5 bg-transparent border-0 text-left"
-              title="Back to landing page"
+              className="cgpt-brand-switch"
+              title="Back to Syntrix Landing Page"
             >
-              <div className="w-7 h-7 rounded-full glow-orb-amber flex items-center justify-center">
-                <Bot size={14} className="text-[#140a05]" />
-              </div>
-              <span className="font-semibold text-base tracking-wider uppercase text-[var(--text-primary)]">
-                SYNTR<span className="text-[var(--brand-accent)]">IX</span>
+              <span className="syntrix-app-icon syntrix-app-icon--cgpt">
+                <img src="/syntrix-icon.png" alt="Syntrix" />
               </span>
+              <span>Syntrix</span>
+              <ChevronDown size={14} className="text-[var(--cgpt-text-muted)]" />
+            </button>
+
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => setSearchVisible((v) => !v)}
+                className="cgpt-icon-btn"
+                title="Search chats"
+                aria-label="Search chats"
+              >
+                <Search size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                className="cgpt-icon-btn"
+                title="Close sidebar"
+                aria-label="Close sidebar"
+              >
+                <PanelLeftClose size={16} />
+              </button>
+            </div>
+          </div>
+
+          {/* Primary Flat Navigation Actions */}
+          <div className="space-y-0.5">
+            <button type="button" onClick={startNewChat} className="cgpt-nav-item">
+              <SquarePen size={16} />
+              <span>New chat</span>
             </button>
 
             <button
               type="button"
-              onClick={() => setSidebarOpen(false)}
-              title="Close Sidebar"
-              aria-label="Close Sidebar"
-              className="text-[var(--text-subtle)] hover:text-[var(--text-primary)] transition-colors p-1.5 rounded-lg"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploadingFile}
+              className="cgpt-nav-item"
             >
-              <PanelLeftClose size={16} />
+              {uploadingFile ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <Paperclip size={16} />
+              )}
+              <span>{uploadingFile ? "Uploading PDF…" : "Upload PDF"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setReasoningMode(reasoningMode === "deep_think" ? "standard" : "deep_think")
+              }
+              className="cgpt-nav-item"
+            >
+              <Sparkles size={16} />
+              <span>Mode: {reasoningMode === "deep_think" ? "Deep Think" : "Auto"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCurrentView("landing")}
+              className="cgpt-nav-item"
+            >
+              <Home size={16} />
+              <span>Studio Overview</span>
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={startNewChat}
-            className="studio-new-chat w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-medium mb-5 active:scale-[0.98]"
-          >
-            <Plus size={15} className="text-[var(--brand-accent-ink)]" />
-            <span>New research</span>
-          </button>
+          {searchVisible && (
+            <label className="cgpt-search-box">
+              <Search size={13} aria-hidden="true" />
+              <input
+                type="search"
+                value={historySearch}
+                onChange={(event) => setHistorySearch(event.target.value)}
+                placeholder="Filter recents..."
+                aria-label="Filter recent chats"
+                autoFocus
+              />
+            </label>
+          )}
 
-          <label className="studio-sidebar-search">
-            <Search size={14} aria-hidden="true" />
-            <input
-              type="search"
-              value={historySearch}
-              onChange={(event) => setHistorySearch(event.target.value)}
-              placeholder="Search sessions"
-              aria-label="Search saved research sessions"
-            />
-          </label>
+          {/* Recents List */}
+          <div className="cgpt-chat-list mt-2">
+            <span className="cgpt-section-label">Recents</span>
 
-          <div className="studio-history flex-1 overflow-y-auto">
-            <span className="studio-section-label uppercase">Recent Sessions</span>
             {chatError && (
               <div
                 role="alert"
-                className="mt-2 mx-1 rounded-lg border border-rose-500/30 bg-rose-950/30 px-2.5 py-2 text-[11px] text-rose-300 flex items-start justify-between gap-2"
+                className="mx-2 my-1.5 rounded-lg border border-rose-500/30 bg-rose-950/30 px-2.5 py-2 text-[11px] text-rose-300 flex items-start justify-between gap-2"
               >
                 <span>{chatError}</span>
                 <button
                   type="button"
                   onClick={() => setChatError(null)}
                   className="text-rose-200 hover:text-white shrink-0"
-                  aria-label="Dismiss chat error"
+                  aria-label="Dismiss error"
                 >
                   ×
                 </button>
               </div>
             )}
 
-            <div className="mt-2.5 space-y-1">
+            <div className="space-y-0.5">
               {filteredChats.length > 0 ? (
-                filteredChats.map((chat) => (
-                  <div
-                    key={chat.id}
-                    onClick={() => handleSelectChat(chat.id, chat.title)}
-                    className={`studio-history__item group w-full flex items-center justify-between px-3 py-2 rounded-xl text-[12px] cursor-pointer transition-colors ${
-                      currentSessionId === chat.id ? "is-active" : ""
-                    }`}
-                  >
-                    <span className="truncate pr-2">{chat.title}</span>
-                    <button
-                      type="button"
-                      onClick={(e) => handleDeleteChat(e, chat.id)}
-                      disabled={deletingChatId === chat.id}
-                      title="Delete chat"
-                      aria-label={`Delete ${chat.title}`}
-                      className="text-[var(--text-subtle)] hover:text-rose-400 p-0.5 transition disabled:opacity-40"
+                filteredChats.map((chat) => {
+                  const isActive = currentSessionId === chat.id;
+                  return (
+                    <div
+                      key={chat.id}
+                      onClick={() => handleSelectChat(chat.id, chat.title)}
+                      className={`cgpt-chat-item ${isActive ? "is-active" : ""}`}
                     >
-                      {deletingChatId === chat.id ? (
-                        <Loader2 size={12} className="animate-spin" />
-                      ) : (
-                        <Trash2 size={12} />
-                      )}
-                    </button>
-                  </div>
-                ))
+                      <span className="truncate">{chat.title}</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isActive && loading && <span className="cgpt-chat-item__dot" />}
+                        <button
+                          type="button"
+                          onClick={(e) => handleDeleteChat(e, chat.id)}
+                          disabled={deletingChatId === chat.id}
+                          title="Delete chat"
+                          aria-label={`Delete ${chat.title}`}
+                          className="cgpt-chat-item__del"
+                        >
+                          {deletingChatId === chat.id ? (
+                            <Loader2 size={12} className="animate-spin" />
+                          ) : (
+                            <Trash2 size={12} />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
               ) : (
-                <p className="studio-history__empty px-2 py-3 text-xs leading-relaxed">
-                  {historySearch.trim()
-                    ? "No saved research matches your search."
-                    : "Your saved research threads will appear here."}
+                <p className="px-2.5 py-2 text-xs text-[var(--cgpt-text-muted)]">
+                  {historySearch.trim() ? "No matching chats." : "No recent chats yet."}
                 </p>
               )}
             </div>
           </div>
 
-          <div className="studio-sidebar__footer">
-            <div className="studio-sidebar__appearance">
-              <span className="studio-sidebar__footer-label">Theme</span>
-              <div className="studio-sidebar__appearance-control">
-                <span>{theme === "dark" ? "Obsidian Amber" : "Warm Paper"}</span>
-                <ThemeToggle
-                  theme={theme}
-                  onToggle={() => setTheme((current) => (current === "dark" ? "light" : "dark"))}
-                />
-              </div>
-            </div>
+          {/* Bottom User Footer (exact ChatGPT bottom-left row) */}
+          <div className="cgpt-sidebar__footer" ref={accountMenuRef}>
+            <input
+              ref={profilePhotoInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={handleProfilePhotoChange}
+              className="sr-only"
+              tabIndex={-1}
+            />
 
-            <div className="studio-sidebar__account" ref={accountMenuRef}>
-              <input
-                ref={profilePhotoInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={handleProfilePhotoChange}
-                className="sr-only"
-                tabIndex={-1}
-              />
-              {user ? (
+            {user ? (
+              <button
+                type="button"
+                className="cgpt-user-btn"
+                aria-expanded={accountOpen}
+                onClick={() => setAccountOpen((open) => !open)}
+              >
+                <span className="cgpt-user-avatar" aria-hidden="true">
+                  {profilePhoto ? (
+                    <img src={profilePhoto} alt="" />
+                  ) : (
+                    <span>{(user.name || user.email).slice(0, 2).toUpperCase()}</span>
+                  )}
+                </span>
+                <span className="text-[12.5px] font-medium truncate flex-1">
+                  {user.name || user.email}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleOpenAuth("login")}
+                className="cgpt-user-btn"
+              >
+                <span className="cgpt-user-avatar" aria-hidden="true">
+                  SY
+                </span>
+                <span className="text-[12.5px] font-medium truncate flex-1">Sign in</span>
+              </button>
+            )}
+
+            {user && accountOpen && (
+              <div className="cgpt-account-menu" aria-label="Account settings">
+                <div className="px-2 pb-2 mb-2 border-b border-[var(--cgpt-border)]">
+                  <div className="text-xs font-medium text-[var(--cgpt-text)] truncate">
+                    {user.name || "Researcher"}
+                  </div>
+                  <div className="text-[11px] text-[var(--cgpt-text-muted)] truncate">
+                    {user.email}
+                  </div>
+                </div>
+
                 <button
                   type="button"
-                  className="studio-account__trigger"
-                  aria-expanded={accountOpen}
-                  aria-controls="account-settings-panel"
-                  aria-label="Toggle account settings"
-                  onClick={() => setAccountOpen((open) => !open)}
+                  className="cgpt-account-action"
+                  onClick={() => profilePhotoInputRef.current?.click()}
+                  disabled={avatarUploading}
                 >
-                  <span className="studio-account__avatar" aria-hidden="true">
-                    {profilePhoto ? (
-                      <img src={profilePhoto} alt="" />
-                    ) : (
-                      <span>{(user.name || user.email).slice(0, 1).toUpperCase()}</span>
-                    )}
-                  </span>
-                  <span className="studio-account__name">{user.name || user.email}</span>
-                  <ChevronDown size={14} className="studio-account__chevron" />
-                </button>
-              ) : (
-                <div className="studio-sidebar__guest">
-                  <span className="studio-sidebar__guest-icon">
-                    <Bot size={15} />
-                  </span>
-                  <span className="studio-sidebar__guest-copy">
-                    <strong>Research studio</strong>
-                    <small>Sign in for PDFs & memory</small>
-                  </span>
-                  <button type="button" onClick={() => handleOpenAuth("login")}>
-                    Sign in
-                  </button>
-                </div>
-              )}
-
-              {user && accountOpen && (
-                <div
-                  id="account-settings-panel"
-                  className="studio-account__menu"
-                  aria-label="Account settings"
-                >
-                  <div className="studio-account__menu-heading">Account settings</div>
-                  <div className="studio-account__identity">
-                    <span
-                      className="studio-account__avatar studio-account__avatar--large"
-                      aria-hidden="true"
-                    >
-                      {profilePhoto ? (
-                        <img src={profilePhoto} alt="" />
-                      ) : (
-                        <span>{(user.name || user.email).slice(0, 1).toUpperCase()}</span>
-                      )}
-                    </span>
-                    <div className="studio-account__identity-copy">
-                      <strong>{user.name || "Researcher"}</strong>
-                      <span>{user.email}</span>
-                    </div>
-                  </div>
-                  <div className="studio-account__details">
-                    {user.workspace_name && (
-                      <div>
-                        <span>Workspace</span>
-                        <strong>{user.workspace_name}</strong>
-                      </div>
-                    )}
-                    {user.research_domain && (
-                      <div>
-                        <span>Research area</span>
-                        <strong>{user.research_domain}</strong>
-                      </div>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    className="studio-account__menu-action"
-                    onClick={() => profilePhotoInputRef.current?.click()}
-                    disabled={avatarUploading}
-                  >
-                    {avatarUploading ? (
-                      <Loader2 size={15} className="animate-spin" />
-                    ) : (
-                      <Upload size={15} />
-                    )}
-                    {avatarUploading ? "Uploading photo…" : "Change profile photo"}
-                  </button>
-                  {avatarError && (
-                    <p className="studio-account__error" role="alert">
-                      {avatarError}
-                    </p>
+                  {avatarUploading ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Upload size={14} />
                   )}
-                  <button
-                    type="button"
-                    className="studio-account__menu-action studio-account__menu-action--logout"
-                    onClick={handleLogout}
-                  >
-                    <LogOut size={15} />
-                    Sign out
-                  </button>
-                </div>
-              )}
-            </div>
+                  <span>{avatarUploading ? "Uploading…" : "Change photo"}</span>
+                </button>
+
+                {avatarError && (
+                  <p className="px-2 py-1 text-[11px] text-rose-400" role="alert">
+                    {avatarError}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  className="cgpt-account-action text-rose-400"
+                  onClick={handleLogout}
+                >
+                  <LogOut size={14} />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </aside>
@@ -866,212 +875,200 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
       {sidebarOpen && (
         <button
           type="button"
-          className="studio-mobile-backdrop"
-          aria-label="Close navigation"
+          className="cgpt-mobile-backdrop"
+          aria-label="Close sidebar"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      {/* ===================== MAIN STUDIO CANVAS ===================== */}
-      <main className="studio-main flex-1 h-full flex flex-col justify-between overflow-hidden relative">
-        <ObsidianBackdrop variant="studio" />
-
-        {/* Top Header Bar */}
-        <header className="studio-header w-full flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
+      {/* ===================== PURE BLACK CHATGPT MAIN CANVAS ===================== */}
+      <main className="cgpt-main">
+        {/* Minimal Top Header Bar */}
+        <header className="cgpt-header">
+          <div className="flex items-center gap-1 min-w-0">
             {!sidebarOpen && (
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                title="Open Sidebar"
+                title="Open sidebar"
                 aria-label="Open sidebar"
-                className="chat-window-toolbar__btn"
+                className="cgpt-icon-btn"
               >
-                <PanelLeftOpen size={15} />
+                <PanelLeftOpen size={17} />
               </button>
             )}
 
-            <div className="studio-breadcrumb">
-              <span className="bracket-tag">workspace</span>
-              <span className="studio-breadcrumb__divider">/</span>
-              <strong>Research Studio</strong>
-            </div>
+            <button
+              type="button"
+              onClick={startNewChat}
+              className="cgpt-header__title-btn"
+              title="Start new session"
+            >
+              <span className="truncate">{activeReportTitle}</span>
+              <ChevronDown size={14} className="text-[var(--cgpt-text-muted)] shrink-0" />
+            </button>
           </div>
 
-          <div className="studio-status-pills">
-            <span className="studio-status-pill studio-status-pill--guarded">
-              <ShieldCheck size={12} />
-              <span>NeMo Rails</span>
-            </span>
-            <span className="studio-status-pill">
-              <Database size={12} />
-              <span>Pinecone Ready</span>
-            </span>
-            <span className="studio-status-pill studio-status-pill--mode">
-              <Sparkles size={12} />
-              <span>{reasoningMode === "deep_think" ? "Deep Think" : "Standard"}</span>
-            </span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={handleMarkdownExport}
+              disabled={!canExportReport}
+              title="Export Markdown"
+              aria-label="Export Markdown"
+              className="cgpt-icon-btn"
+            >
+              <Download size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={handlePdfExport}
+              disabled={!canExportReport}
+              title="Print / Save PDF"
+              aria-label="Export PDF"
+              className="cgpt-icon-btn"
+            >
+              <Printer size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              aria-label="Toggle theme"
+              className="cgpt-icon-btn"
+            >
+              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
           </div>
         </header>
 
-        {/* Central Content */}
-        <div className="studio-content flex-1 flex flex-col items-center justify-center w-full mx-auto">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".pdf,application/pdf"
-            onChange={handleFileUpload}
-            disabled={uploadingFile}
-            className="sr-only"
-          />
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".pdf,application/pdf"
+          onChange={handleFileUpload}
+          disabled={uploadingFile}
+          className="sr-only"
+        />
 
-          {messages.length === 0 ? (
-            <motion.div
-              className="studio-home w-full flex flex-col items-center text-center"
-              initial={reduceMotion ? false : { opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <div className="studio-home__mark mb-5">
-                <Sparkles size={24} strokeWidth={1.7} />
-              </div>
+        {messages.length === 0 ? (
+          <motion.div
+            className="cgpt-welcome"
+            initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35 }}
+          >
+            <div className="syntrix-app-icon syntrix-app-icon--cgpt-hero mb-5">
+              <img src="/syntrix-icon.png" alt="Syntrix" />
+            </div>
 
-              <span className="bracket-tag mb-3">research without guesswork</span>
+            <h1 className="cgpt-welcome__title">
+              {user?.first_name ? `What can I help with, ${user.first_name}?` : "What can I help with?"}
+            </h1>
 
-              <h1 className="studio-home__title">
-                What are you <span>investigating?</span>
-              </h1>
-              <p className="studio-home__description mb-8">
-                Ask a research question, upload a PDF paper, or compare conflicting academic
-                evidence with live verified citations.
-              </p>
-
-              {/* Main Frosted Glass Composer */}
-              <div className="studio-composer w-full p-4 text-left mb-7">
-                <div className="flex items-start gap-3 mb-4">
-                  <Sparkles size={17} className="text-[var(--brand-accent-ink)] shrink-0 mt-1.5" />
-                  <input
-                    type="text"
-                    maxLength={2000}
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-                    placeholder="Ask a research question..."
-                    aria-label="Research question"
-                    className="studio-composer__input w-full bg-transparent outline-none font-normal"
-                  />
-                </div>
-
-                <div className="studio-composer__footer flex items-center justify-between pt-3">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={uploadingFile}
-                      className="studio-composer__action flex items-center gap-2 px-3.5 py-2 text-xs disabled:opacity-50"
-                      aria-label="Upload a research PDF"
-                    >
-                      {uploadingFile ? (
-                        <Loader2 size={14} className="animate-spin" />
-                      ) : (
-                        <Upload size={14} />
-                      )}
-                      <span>{uploadingFile ? "Uploading PDF…" : "Add a paper"}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setReasoningMode(reasoningMode === "deep_think" ? "standard" : "deep_think")
-                      }
-                      className={`studio-composer__action flex items-center gap-2 px-3.5 py-2 text-xs ${
-                        reasoningMode === "deep_think" ? "is-selected" : ""
-                      }`}
-                    >
-                      <Sparkles size={14} />
-                      <span>{reasoningMode === "deep_think" ? "Deep Think" : "Standard"}</span>
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSubmit()}
-                    disabled={loading || !query.trim()}
-                    className="studio-submit flex items-center justify-center gap-1.5"
-                  >
-                    {loading ? <Loader2 size={15} className="animate-spin" /> : <span>Research</span>}
-                    {!loading && <ArrowUpRight size={15} />}
-                  </button>
-                </div>
-              </div>
-
+            {/* Exact Sleek Single-Pill Composer */}
+            <div className="w-full">
               {uploadError && (
-                <p className="studio-inline-error mb-5" role="alert">
+                <p className="text-xs text-rose-400 mb-2 px-3 text-center" role="alert">
                   {uploadError}
                 </p>
               )}
 
-              <div className="studio-prompt-grid w-full grid grid-cols-1 md:grid-cols-3">
-                {quickActionCards.map((card, idx) => {
-                  const Icon = card.icon;
-                  return (
-                    <motion.button
-                      key={card.title}
-                      type="button"
-                      onClick={() => handleSubmit(card.prompt)}
-                      initial={reduceMotion ? false : { opacity: 0, y: 14 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.35, delay: 0.08 * idx }}
-                      className="studio-prompt-card p-5 text-left cursor-pointer group"
-                    >
-                      <div className="flex items-center justify-between mb-3.5">
-                        <div className="studio-prompt-card__icon w-9 h-9 rounded-xl flex items-center justify-center">
-                          <Icon size={16} />
-                        </div>
-                        <span className="font-mono text-[11px] text-[var(--text-subtle)]">
-                          {card.index}
-                        </span>
-                      </div>
-                      <h4 className="text-sm font-semibold text-[var(--text-primary)] mb-1.5 group-hover:text-[var(--brand-accent-ink)] transition">
-                        {card.title}
-                      </h4>
-                      <p className="text-[11.5px] text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
-                        {card.desc}
-                      </p>
-                    </motion.button>
-                  );
-                })}
+              <div className="cgpt-composer-pill">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadingFile}
+                  className="cgpt-composer-plus"
+                  title="Attach PDF paper"
+                  aria-label="Attach PDF paper"
+                >
+                  {uploadingFile ? (
+                    <Loader2 size={17} className="animate-spin" />
+                  ) : (
+                    <Plus size={19} />
+                  )}
+                </button>
+
+                <input
+                  type="text"
+                  maxLength={2000}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
+                  placeholder="Ask Syntrix"
+                  aria-label="Ask Syntrix"
+                  className="cgpt-composer-input"
+                />
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setReasoningMode(reasoningMode === "deep_think" ? "standard" : "deep_think")
+                  }
+                  className={`cgpt-mode-btn ${reasoningMode === "deep_think" ? "is-deep" : ""}`}
+                >
+                  <span>{reasoningMode === "deep_think" ? "Deep" : "Auto"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSubmit()}
+                  disabled={loading || !query.trim()}
+                  className="cgpt-send-btn"
+                  aria-label="Send message"
+                >
+                  {loading ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : (
+                    <ArrowUp size={17} strokeWidth={2.4} />
+                  )}
+                </button>
               </div>
-            </motion.div>
-          ) : (
-            <ChatWindow
-              messages={messages}
-              query={query}
-              onQueryChange={setQuery}
-              onSubmit={handleSubmit}
-              onCancelStream={handleCancelStream}
-              loading={loading}
-              thoughts={thoughts}
-              streamingSources={streamingSources}
-              reasoningMode={reasoningMode}
-              onToggleReasoningMode={() =>
-                setReasoningMode(reasoningMode === "deep_think" ? "standard" : "deep_think")
-              }
-              uploadingFile={uploadingFile}
-              uploadError={uploadError}
-              onTriggerUpload={() => fileInputRef.current?.click()}
-              canExportReport={canExportReport}
-              exportError={exportError}
-              onExportMarkdown={handleMarkdownExport}
-              onExportPdf={handlePdfExport}
-              isAuthenticated={Boolean(user)}
-              onSaveToMemory={handleSaveToMemory}
-            />
-          )}
-        </div>
+            </div>
+
+            {/* Subtle Suggestion Chips */}
+            <div className="cgpt-suggestion-row">
+              {quickSuggestions.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => handleSubmit(item.prompt)}
+                    className="cgpt-suggestion-chip"
+                  >
+                    <Icon size={14} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        ) : (
+          <ChatWindow
+            messages={messages}
+            query={query}
+            onQueryChange={setQuery}
+            onSubmit={handleSubmit}
+            onCancelStream={handleCancelStream}
+            loading={loading}
+            thoughts={thoughts}
+            streamingSources={streamingSources}
+            reasoningMode={reasoningMode}
+            onToggleReasoningMode={() =>
+              setReasoningMode(reasoningMode === "deep_think" ? "standard" : "deep_think")
+            }
+            uploadingFile={uploadingFile}
+            uploadError={uploadError}
+            onTriggerUpload={() => fileInputRef.current?.click()}
+            exportError={exportError}
+            isAuthenticated={Boolean(user)}
+            onSaveToMemory={handleSaveToMemory}
+          />
+        )}
       </main>
 
-      {/* Auth Modal */}
       {authModalOpen && (
         <AuthModal
           initialMode={authMode}
