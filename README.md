@@ -40,6 +40,9 @@ flowchart LR
 ## Core Features
 
 - **Editorial Landing & ChatGPT-Style Chat Window:** Animated dark charcoal & bronze landing page paired with a pure monochrome ChatGPT-style research canvas (with light/dark mode support).
+- **Research Paper Writing Studio:** Pre-built **IEEE, APA, MLA, ACM, and Springer** templates with guided sections, live **KaTeX/LaTeX** math preview, AI writing assistant (outline, draft, expand, refine tone, summarize, auto-abstract), **CrossRef / arXiv / Semantic Scholar** DOI & title citation lookup, and **PDF, DOCX, LaTeX (`.tex`), and Markdown** exports.
+- **Plagiarism & Originality Checker:** Scans drafts against academic sources, web results, saved references, and internal duplicates for an originality score with one-click AI paraphrasing.
+- **Dual-Mode Shareable Research:** Share manuscripts with independent **View-Only (non-editable)** links for reviewers and **Editable** links for co-authors, with instant enable/disable and token rotation.
 - **Auto & Deep Think Modes:** Multi-step research loop with sub-question decomposition, cross-source conflict detection, SSE token streaming, and inline `[S1]` citations.
 - **Private PDF Analysis & Semantic Memory:** Upload PDF papers (up to 20 MB) for session-scoped page retrieval and pin verified findings into Pinecone memory (`/api/memory`).
 - **Hardened Guardrails & Evals:** Input, retrieval, and output security rails (`app/guardrails_config/`) block indirect prompt injection and secret leakage, backed by automated RAG evals (`app/evals/rag_eval.py`).
@@ -135,5 +138,11 @@ pytest tests/test_guardrails_and_rag_evals.py tests/test_memory_and_leaks.py -v
 | `GET` | `/api/research/stream` | Real-time SSE token, thought, and citation stream |
 | `POST` | `/api/research/upload` | Upload & index session-scoped PDF (<= 20 MB) |
 | `POST` | `/api/memory` / `/search` | Store & search Pinecone semantic memories |
+| `GET` / `POST` / `PUT` / `DELETE` | `/api/papers` | Create, save, and manage structured academic manuscripts |
+| `PUT` / `GET` | `/api/papers/{id}/share` & `/api/papers/shared/{token}` | Dual-mode View-Only & Editable manuscript sharing |
+| `POST` | `/api/papers/assist` | AI Writing Assistant (outline, draft, expand, refine, abstract, paraphrase) |
+| `GET` | `/api/papers/citations/search` | CrossRef, Semantic Scholar & arXiv citation lookup |
+| `POST` | `/api/papers/plagiarism-check` | Multi-source originality & similarity checker |
+| `POST` | `/api/papers/export/docx` | Export formatted Word (`.docx`) manuscript |
 | `POST` | `/api/auth/register` / `login` / `google` | Email/password & Google OAuth |
 | `GET` / `DELETE` | `/api/chats` | Manage saved research sessions |

@@ -23,6 +23,7 @@ interface LandingPageProps {
   theme: ThemeMode;
   onThemeToggle: () => void;
   onOpenApp: (initialPrompt?: string) => void;
+  onOpenPaperStudio: () => void;
   onOpenAuth: (mode: "login" | "signup") => void;
 }
 
@@ -33,51 +34,56 @@ const HERO_SLIDES = [
     desc: "Syntrix searches live web sources, academic papers, and your uploaded PDFs in parallel—verifying every claim and streaming clear, cited answers in seconds.",
   },
   {
-    eyebrow: "Deep Multi-Source Synthesis",
-    accentLine: "Reads Every Paper",
-    desc: "Upload lengthy manuscripts into your private thread and get instant cross-paper comparisons, structured tables, and grounded page-level follow-ups.",
+    eyebrow: "Academic Paper Writing Studio",
+    accentLine: "Writes & Cites Papers",
+    desc: "Draft publication-ready IEEE, APA, MLA, ACM, and Springer manuscripts with live LaTeX math, AI section drafting, instant DOI citations, and PDF, DOCX, or LaTeX export.",
   },
   {
-    eyebrow: "Persistent Semantic Memory",
-    accentLine: "Remembers Context",
-    desc: "Pin key breakthroughs across sessions so your research agent builds lasting understanding instead of starting from a blank page every time.",
+    eyebrow: "Originality & Collaborative Sharing",
+    accentLine: "Checks & Shares Safely",
+    desc: "Run built-in plagiarism checks with one-click AI paraphrasing, then share your manuscript via view-only or editable collaboration links anytime.",
   },
 ];
 
 const TICKER_ITEMS = [
-  "MULTI-STEP SYNTHESIS",
+  "MULTI-STEP RESEARCH",
+  "ACADEMIC PAPER WRITER",
+  "PLAGIARISM CHECKER",
+  "IEEE · APA · MLA · ACM · SPRINGER",
+  "VIEW-ONLY & EDITABLE SHARING",
+  "PDF · DOCX · LATEX EXPORTS",
   "PRIVATE PDF ANALYSIS",
   "VERIFIED CITATIONS",
-  "PERSISTENT MEMORY",
-  "LIVE ACADEMIC SEARCH",
-  "EXPORTABLE BRIEFS",
-  "BUILT-IN SAFEGUARDS",
 ];
 
 const CAPABILITIES = [
   {
     icon: Sparkles,
     title: "MULTI-STEP RESEARCH",
-    desc: "Breaks complex questions into targeted sub-queries, runs parallel academic & web search, and synthesizes clear answers.",
+    desc: "Breaks complex questions into targeted sub-queries, runs parallel academic & web search, and synthesizes clear, cited answers.",
     prompt: "Compare autonomous AI research agents with standard search assistants using recent studies.",
+    action: "chat" as const,
   },
   {
     icon: FileSearch,
-    title: "PDF PAPER ANALYSIS",
-    desc: "Upload research papers directly into your private session for page-level extraction and rapid follow-up Q&A.",
-    prompt: "How should I structure a literature review across uploaded research papers?",
-  },
-  {
-    icon: Database,
-    title: "PERSISTENT MEMORY",
-    desc: "Pin verified findings to long-term semantic memory so your research agent recalls prior evidence across sessions.",
-    prompt: "Explain how semantic memory improves long-horizon AI research workflows.",
+    title: "PAPER WRITING STUDIO",
+    desc: "Pre-built IEEE, APA, MLA, ACM, and Springer templates with LaTeX math preview, AI drafting, DOI citations, and PDF, DOCX, or .tex exports.",
+    prompt: "",
+    action: "paper" as const,
   },
   {
     icon: ShieldCheck,
-    title: "BUILT-IN SAFEGUARDS",
-    desc: "Multi-layer input, retrieval, and output safeguards isolate untrusted web snippets and keep every response reliable.",
-    prompt: "What are the best safeguards to protect AI research systems from untrusted web sources?",
+    title: "PLAGIARISM CHECKER",
+    desc: "Scans drafts against academic papers, web sources, and saved references for originality scores with one-click AI paraphrasing.",
+    prompt: "",
+    action: "paper" as const,
+  },
+  {
+    icon: Database,
+    title: "SHAREABLE RESEARCH",
+    desc: "Share finished or in-progress manuscripts with separate view-only (non-editable) links for reviewers and editable links for co-authors.",
+    prompt: "",
+    action: "paper" as const,
   },
 ];
 
@@ -88,27 +94,31 @@ const RESEARCH_MODULES = [
     image: "/images/forma/forma-chip.jpg",
     alt: "Warm bronze obsidian AI processor floating above human hand",
     prompt: "Give me a structured overview of autonomous AI research agents in 2026.",
+    action: "chat" as const,
   },
   {
-    title: "SEMANTIC MEMORY",
-    tag: "LONG-TERM RECALL",
+    title: "PAPER STUDIO & LATEX",
+    tag: "IEEE · APA · MLA · ACM · SPRINGER",
     image: "/images/forma/forma-brain.jpg",
     alt: "Translucent smoked-glass neural brain with bronze pathways",
-    prompt: "How do hybrid semantic and episodic memory systems work in AI agents?",
+    prompt: "",
+    action: "paper" as const,
   },
   {
-    title: "HUMAN-IN-THE-LOOP",
-    tag: "CONVERSATIONAL CHAT",
+    title: "VIEW & EDIT SHARING",
+    tag: "CO-AUTHOR COLLABORATION",
     image: "/images/forma/forma-handshake.jpg",
     alt: "Human hand meeting matte carbon and bronze robotic hand",
-    prompt: "Design a collaborative human-in-the-loop workflow for academic synthesis.",
+    prompt: "",
+    action: "paper" as const,
   },
   {
-    title: "CITATION ENGINE",
-    tag: "ACADEMIC & LIVE WEB",
+    title: "PLAGIARISM & CITATIONS",
+    tag: "DOI LOOKUP & ORIGINALITY",
     image: "/images/forma/forma-sphere.jpg",
     alt: "Sculptural obsidian knowledge sphere with glowing copper filaments",
-    prompt: "Survey recent benchmarks evaluating citation faithfulness in AI research tools.",
+    prompt: "",
+    action: "paper" as const,
   },
 ];
 
@@ -234,9 +244,9 @@ const FAQ_ITEMS = [
   },
   {
     num: "06",
-    question: "Can I export my research sessions for sharing?",
+    question: "Can I write, check plagiarism, export, and share full research papers?",
     answer:
-      "Yes. Use the Download or Print icons in the top header to export any research thread as a clean Markdown brief or formatted print-ready PDF complete with verified source citations.",
+      "Yes. Open the Paper Writer studio to draft in IEEE, APA, MLA, ACM, or Springer templates with live LaTeX math, AI section drafting, DOI citation lookup, and a built-in plagiarism & originality checker. Export to PDF, DOCX, LaTeX (.tex), or Markdown, and share separate View-Only (non-editable) or Editable collaboration links anytime.",
   },
 ];
 
@@ -244,6 +254,7 @@ export function LandingPage({
   theme,
   onThemeToggle,
   onOpenApp,
+  onOpenPaperStudio,
   onOpenAuth,
 }: LandingPageProps) {
   const reduceMotion = useReducedMotion() === true;
@@ -426,10 +437,10 @@ export function LandingPage({
                   type="button"
                   whileHover={reduceMotion ? undefined : { y: -2 }}
                   whileTap={reduceMotion ? undefined : { scale: 0.98 }}
-                  onClick={() => onOpenAuth("signup")}
+                  onClick={onOpenPaperStudio}
                   className="forma-btn forma-btn--ghost forma-btn--lg text-[#ece7e1]"
                 >
-                  Create Account
+                  Open Paper Writer
                 </motion.button>
               </div>
 
@@ -508,10 +519,12 @@ export function LandingPage({
 
                       <button
                         type="button"
-                        onClick={() => onOpenApp(cap.prompt)}
+                        onClick={() =>
+                          cap.action === "paper" ? onOpenPaperStudio() : onOpenApp(cap.prompt)
+                        }
                         className="forma-editorial-link"
                       >
-                        <span>Run Prompt</span>
+                        <span>{cap.action === "paper" ? "Open Studio" : "Run Prompt"}</span>
                         <span className="forma-editorial-link__line" />
                         <ArrowRight size={13} />
                       </button>
@@ -558,7 +571,9 @@ export function LandingPage({
                   <motion.button
                     key={item.title}
                     type="button"
-                    onClick={() => onOpenApp(item.prompt)}
+                    onClick={() =>
+                      item.action === "paper" ? onOpenPaperStudio() : onOpenApp(item.prompt)
+                    }
                     initial={reduceMotion ? false : { opacity: 0, y: 26, scale: 0.97 }}
                     whileInView={{ opacity: 1, y: 0, scale: 1 }}
                     whileHover={reduceMotion ? undefined : { y: -8 }}
@@ -921,18 +936,18 @@ export function LandingPage({
               <h3 className="forma-footer__col-title">Capabilities</h3>
               <ul className="forma-footer__list">
                 <li>
-                  <button type="button" onClick={() => onOpenApp()}>
-                    Deep Think Mode
+                  <button type="button" onClick={onOpenPaperStudio}>
+                    Paper Writing Studio
                   </button>
                 </li>
                 <li>
-                  <button type="button" onClick={() => onOpenApp()}>
-                    PDF Paper Analysis
+                  <button type="button" onClick={onOpenPaperStudio}>
+                    Plagiarism Checker
                   </button>
                 </li>
                 <li>
-                  <button type="button" onClick={() => onOpenApp()}>
-                    Persistent Memory
+                  <button type="button" onClick={onOpenPaperStudio}>
+                    View &amp; Edit Sharing
                   </button>
                 </li>
                 <li>

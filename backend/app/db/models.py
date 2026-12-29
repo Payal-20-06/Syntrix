@@ -43,6 +43,9 @@ class User(Base):
     chat_sessions: Mapped[list["ChatSession"]] = relationship(
         "ChatSession", back_populates="user", cascade="all, delete-orphan"
     )
+    research_papers: Mapped[list["ResearchPaper"]] = relationship(
+        "ResearchPaper", back_populates="user", cascade="all, delete-orphan"
+    )
 
 
 class ChatSession(Base):
@@ -97,3 +100,31 @@ class ResearchTask(Base):
     persisted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class ResearchPaper(Base):
+    __tablename__ = "research_papers"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(500), nullable=False, default="Untitled Research Paper")
+    authors: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    affiliation: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    template: Mapped[str] = mapped_column(String(32), nullable=False, default="ieee")
+    citation_style: Mapped[str] = mapped_column(String(32), nullable=False, default="ieee")
+
+    sections: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    citations: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+
+    # Dual-mode share tokens: separate links for View-Only (non-editable) and Editable collaboration
+    view_token: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    edit_token: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    share_view_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    share_edit_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    user: Mapped[User] = relationship("User", back_populates="research_papers")

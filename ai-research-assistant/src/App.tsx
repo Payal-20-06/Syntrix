@@ -24,6 +24,7 @@ import {
   Moon,
   Paperclip,
   Home,
+  FileText,
 } from "lucide-react";
 import {
   streamResearchQuery,
@@ -43,6 +44,7 @@ import { LandingPage } from "./components/LandingPage";
 import { AuthModal, type AuthModalMode } from "./components/AuthModal";
 import { type ThemeMode } from "./components/ThemeToggle";
 import { ChatWindow, type ChatWindowMessage } from "./components/ChatWindow";
+import { PaperStudio } from "./components/PaperStudio";
 import {
   downloadResearchReportMarkdown,
   openResearchReportPdf,
@@ -58,6 +60,8 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
   // SSR-safe initial states
   const [theme, setTheme] = useState<ThemeMode>("dark");
   const [currentView, setCurrentView] = useState<"app" | "landing">("landing");
+  const [workspaceMode, setWorkspaceMode] = useState<"chat" | "paper">("chat");
+  const [sharedPaperToken, setSharedPaperToken] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [searchVisible, setSearchVisible] = useState<boolean>(false);
 
@@ -109,8 +113,23 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
       window.history.replaceState({}, document.title, "/");
     }
 
-    // Allow opening directly into studio via ?view=studio for previewing
-    if (url.searchParams.get("view") === "studio") {
+    // Open shared research paper directly (?paper=<view_or_edit_token>) without requiring login
+    const paperParam = url.searchParams.get("paper");
+    if (paperParam && paperParam.trim()) {
+      setSharedPaperToken(paperParam.trim());
+      setWorkspaceMode("paper");
+      setCurrentView("app");
+      return;
+    }
+
+    // Allow opening directly into studio or paper writer via ?view=studio / ?view=paper
+    const viewParam = url.searchParams.get("view");
+    if (viewParam === "paper") {
+      setWorkspaceMode("paper");
+      setCurrentView("app");
+      return;
+    }
+    if (viewParam === "studio") {
       setCurrentView("app");
       return;
     }
@@ -203,6 +222,8 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
   };
 
   const handleSelectChat = async (sessionId: string, fallbackTitle?: string) => {
+    setWorkspaceMode("chat");
+    setSharedPaperToken(null);
     abortStream.current?.();
     abortStream.current = null;
     setLoading(false);
@@ -549,6 +570,8 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
   };
 
   const startNewChat = () => {
+    setWorkspaceMode("chat");
+    setSharedPaperToken(null);
     abortStream.current?.();
     abortStream.current = null;
     setLoading(false);
@@ -612,6 +635,11 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
           theme={theme}
           onThemeToggle={() => setTheme((current) => (current === "dark" ? "light" : "dark"))}
           onOpenApp={handleOpenApp}
+          onOpenPaperStudio={() => {
+            setWorkspaceMode("paper");
+            setSharedPaperToken(null);
+            setCurrentView("app");
+          }}
           onOpenAuth={handleOpenAuth}
         />
         {authModalOpen && (
@@ -671,9 +699,25 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
 
           {/* Primary Flat Navigation Actions */}
           <div className="space-y-0.5">
-            <button type="button" onClick={startNewChat} className="cgpt-nav-item">
+            <button
+              type="button"
+              onClick={startNewChat}
+              className={`cgpt-nav-item ${workspaceMode === "chat" ? "bg-[var(--cgpt-active)]" : ""}`}
+            >
               <SquarePen size={16} />
               <span>New chat</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setWorkspaceMode("paper");
+                setSharedPaperToken(null);
+              }}
+              className={`cgpt-nav-item ${workspaceMode === "paper" ? "bg-[var(--cgpt-active)]" : ""}`}
+            >
+              <FileText size={16} />
+              <span>Paper Writer</span>
             </button>
 
             <button
@@ -900,36 +944,42 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
 
             <button
               type="button"
-              onClick={startNewChat}
+              onClick={workspaceMode === "paper" ? undefined : startNewChat}
               className="cgpt-header__title-btn"
-              title="Start new session"
+              title={workspaceMode === "paper" ? "Research Paper Studio" : "Start new session"}
             >
-              <span className="truncate">{activeReportTitle}</span>
+              <span className="truncate">
+                {workspaceMode === "paper" ? "Research Paper Studio" : activeReportTitle}
+              </span>
               <ChevronDown size={14} className="text-[var(--cgpt-text-muted)] shrink-0" />
             </button>
           </div>
 
           <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={handleMarkdownExport}
-              disabled={!canExportReport}
-              title="Export Markdown"
-              aria-label="Export Markdown"
-              className="cgpt-icon-btn"
-            >
-              <Download size={16} />
-            </button>
-            <button
-              type="button"
-              onClick={handlePdfExport}
-              disabled={!canExportReport}
-              title="Print / Save PDF"
-              aria-label="Export PDF"
-              className="cgpt-icon-btn"
-            >
-              <Printer size={16} />
-            </button>
+            {workspaceMode === "chat" && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleMarkdownExport}
+                  disabled={!canExportReport}
+                  title="Export Markdown"
+                  aria-label="Export Markdown"
+                  className="cgpt-icon-btn"
+                >
+                  <Download size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePdfExport}
+                  disabled={!canExportReport}
+                  title="Print / Save PDF"
+                  aria-label="Export PDF"
+                  className="cgpt-icon-btn"
+                >
+                  <Printer size={16} />
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
@@ -951,7 +1001,17 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
           className="sr-only"
         />
 
-        {messages.length === 0 ? (
+        {workspaceMode === "paper" ? (
+          <PaperStudio
+            user={user}
+            sharedToken={sharedPaperToken}
+            onExitShared={() => {
+              setSharedPaperToken(null);
+              window.history.replaceState({}, document.title, "/");
+            }}
+            onRequireAuth={handleOpenAuth}
+          />
+        ) : messages.length === 0 ? (
           <motion.div
             className="cgpt-welcome"
             initial={reduceMotion ? false : { opacity: 0, y: 12 }}

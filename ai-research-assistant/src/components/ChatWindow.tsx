@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
 import {
   ArrowUp,
   BookmarkCheck,
@@ -244,7 +246,8 @@ export function ChatWindow({
                       <div className="cgpt-markdown">
                         {msg.content ? (
                           <ReactMarkdown
-                            remarkPlugins={[remarkGfm]}
+                            remarkPlugins={[remarkGfm, remarkMath]}
+                            rehypePlugins={[rehypeKatex]}
                             components={{
                               a: ({ href, children }) => (
                                 <a href={href} target="_blank" rel="noopener noreferrer">
