@@ -25,6 +25,8 @@ import {
   Paperclip,
   Home,
   FileText,
+  Check,
+  MessageSquareText,
 } from "lucide-react";
 import {
   streamResearchQuery,
@@ -64,6 +66,8 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
   const [sharedPaperToken, setSharedPaperToken] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [searchVisible, setSearchVisible] = useState<boolean>(false);
+  const [studioMenuOpen, setStudioMenuOpen] = useState<boolean>(false);
+  const studioMenuRef = useRef<HTMLDivElement>(null);
 
   // Auth state
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -191,6 +195,24 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
     if (!profilePhoto?.startsWith("blob:")) return;
     return () => URL.revokeObjectURL(profilePhoto);
   }, [profilePhoto]);
+
+  useEffect(() => {
+    if (!studioMenuOpen) return;
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!studioMenuRef.current?.contains(event.target as Node)) {
+        setStudioMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setStudioMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [studioMenuOpen]);
 
   useEffect(() => {
     if (!accountOpen) return;
@@ -660,20 +682,113 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
       {/* ===================== EXACT CHATGPT LEFT SIDEBAR ===================== */}
       <aside className={`cgpt-sidebar ${sidebarOpen ? "is-open" : "is-closed"}`}>
         <div className="cgpt-sidebar__inner">
-          {/* Top Brand + Search / Collapse */}
+          {/* Top Brand Studio Switcher (ChatGPT / Codex style dropdown) + Search / Collapse */}
           <div className="cgpt-sidebar__top">
-            <button
-              type="button"
-              onClick={() => setCurrentView("landing")}
-              className="cgpt-brand-switch"
-              title="Back to Syntrix Landing Page"
-            >
-              <span className="syntrix-app-icon syntrix-app-icon--cgpt">
-                <img src="/syntrix-icon.png" alt="Syntrix" />
-              </span>
-              <span>Syntrix</span>
-              <ChevronDown size={14} className="text-[var(--cgpt-text-muted)]" />
-            </button>
+            <div className="relative" ref={studioMenuRef}>
+              <button
+                type="button"
+                onClick={() => setStudioMenuOpen((open) => !open)}
+                className="cgpt-brand-switch"
+                aria-expanded={studioMenuOpen}
+                aria-haspopup="menu"
+                title="Switch Syntrix Studio"
+              >
+                <span className="syntrix-app-icon syntrix-app-icon--cgpt">
+                  <img src="/syntrix-icon.png" alt="Syntrix" />
+                </span>
+                <span>{workspaceMode === "paper" ? "Paper Studio" : "Syntrix"}</span>
+                <ChevronDown
+                  size={14}
+                  className={`text-[var(--cgpt-text-muted)] transition-transform ${
+                    studioMenuOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {studioMenuOpen && (
+                <div className="cgpt-studio-dropdown" role="menu" aria-label="Switch studio">
+                  <div className="px-2.5 py-1.5 text-[10.5px] font-medium uppercase tracking-wider text-[var(--cgpt-text-muted)]">
+                    Studios
+                  </div>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setWorkspaceMode("chat");
+                      setSharedPaperToken(null);
+                      setStudioMenuOpen(false);
+                    }}
+                    className={`cgpt-studio-option ${workspaceMode === "chat" ? "is-active" : ""}`}
+                  >
+                    <span className="cgpt-studio-option__icon">
+                      <MessageSquareText size={15} />
+                    </span>
+                    <span className="flex-1 min-w-0 text-left">
+                      <strong className="block text-[13px] font-medium text-[var(--cgpt-text)]">
+                        Syntrix Chat
+                      </strong>
+                      <small className="block text-[11px] text-[var(--cgpt-text-muted)] truncate">
+                        AI research agent, PDFs &amp; citations
+                      </small>
+                    </span>
+                    {workspaceMode === "chat" && (
+                      <Check size={14} className="text-[var(--cgpt-text)] shrink-0" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setWorkspaceMode("paper");
+                      setSharedPaperToken(null);
+                      setStudioMenuOpen(false);
+                    }}
+                    className={`cgpt-studio-option ${workspaceMode === "paper" ? "is-active" : ""}`}
+                  >
+                    <span className="cgpt-studio-option__icon">
+                      <FileText size={15} />
+                    </span>
+                    <span className="flex-1 min-w-0 text-left">
+                      <strong className="block text-[13px] font-medium text-[var(--cgpt-text)]">
+                        Paper Studio
+                      </strong>
+                      <small className="block text-[11px] text-[var(--cgpt-text-muted)] truncate">
+                        Templates, LaTeX, plagiarism &amp; share
+                      </small>
+                    </span>
+                    {workspaceMode === "paper" && (
+                      <Check size={14} className="text-[var(--cgpt-text)] shrink-0" />
+                    )}
+                  </button>
+
+                  <div className="my-1 border-t border-[var(--cgpt-border)]" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setStudioMenuOpen(false);
+                      setCurrentView("landing");
+                    }}
+                    className="cgpt-studio-option"
+                  >
+                    <span className="cgpt-studio-option__icon">
+                      <Home size={15} />
+                    </span>
+                    <span className="flex-1 min-w-0 text-left">
+                      <strong className="block text-[12.5px] font-medium text-[var(--cgpt-text)]">
+                        Home Overview
+                      </strong>
+                      <small className="block text-[11px] text-[var(--cgpt-text-muted)] truncate">
+                        Return to Syntrix landing page
+                      </small>
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
 
             <div className="flex items-center gap-0.5">
               <button
@@ -944,12 +1059,15 @@ export default function App({ googleClientIdConfigured = false }: AppProps) {
 
             <button
               type="button"
-              onClick={workspaceMode === "paper" ? undefined : startNewChat}
+              onClick={() => {
+                if (!sidebarOpen) setSidebarOpen(true);
+                setStudioMenuOpen((open) => !open);
+              }}
               className="cgpt-header__title-btn"
-              title={workspaceMode === "paper" ? "Research Paper Studio" : "Start new session"}
+              title="Switch between Syntrix Chat and Paper Studio"
             >
               <span className="truncate">
-                {workspaceMode === "paper" ? "Research Paper Studio" : activeReportTitle}
+                {workspaceMode === "paper" ? "Paper Studio" : activeReportTitle}
               </span>
               <ChevronDown size={14} className="text-[var(--cgpt-text-muted)] shrink-0" />
             </button>

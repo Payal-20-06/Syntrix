@@ -1443,6 +1443,50 @@
   background: var(--cgpt-hover);
 }
 
+/* ChatGPT / Codex style Studio Switcher Dropdown */
+.cgpt-studio-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 248px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--cgpt-composer-border);
+  background: var(--cgpt-surface);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.6);
+  z-index: 60;
+}
+
+.cgpt-studio-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--cgpt-text);
+  transition: background 140ms ease;
+}
+
+.cgpt-studio-option:hover,
+.cgpt-studio-option.is-active {
+  background: var(--cgpt-hover);
+}
+
+.cgpt-studio-option__icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--cgpt-border);
+  background: var(--cgpt-bg);
+  color: var(--cgpt-text);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
 .cgpt-icon-btn {
   width: 32px;
   height: 32px;
